@@ -14,13 +14,14 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-/** Switches the listening test on and off and sets its alarms (PLAN Phase 3, step 1).
+/** Switches automatic sync on and off and sets its alarms (PLAN Phase 3).
  *  It listens around the watch's four daily sync times. Whether the watch's auto time
  *  sync is on is kept on the phone (prefs `watch`) whenever the app reads the watch's
  *  BLE settings, so Settings can warn when it's off. */
 object ListenScheduler {
     private const val PREFS = "watch"
-    private const val KEY_TEST = "listenTest"
+    /** The switch. Named after the listening test it grew out of; kept so it stays on. */
+    private const val KEY_ENABLED = "listenTest"
     private const val KEY_AUTO_ON = "autoSyncOn"
     /** No longer used (the auto-sync "time" was a misreading); removed when next seen. */
     private val OLD_KEYS = listOf("autoSyncHour", "autoSyncMinute")
@@ -32,6 +33,8 @@ object ListenScheduler {
     const val EXTRA_SYNC_AT = "syncAt"
     const val EXTRA_END = "end"
     const val EXTRA_LABEL = "label"
+    /** True for the watch's own sync times, false for "Listen now" and the wake-up test. */
+    const val EXTRA_SCHEDULED = "scheduled"
 
     /** PendingIntent request codes: the daily window and the wake-up test don't replace each other. */
     private const val REQ_DAILY = 0
@@ -42,7 +45,7 @@ object ListenScheduler {
 
     /** [autoSyncOn] is null while the app hasn't read the watch's setting yet. */
     data class Status(
-        val testOn: Boolean,
+        val enabled: Boolean,
         val autoSyncOn: Boolean?,
         val next: ListenSchedule.Window?,
     )
@@ -54,17 +57,18 @@ object ListenScheduler {
      *  saved ([KEY_DONE_UNTIL]), so later calls (e.g. opening the app) don't restart it. */
     fun status(ctx: Context, notBefore: Long = 0L): Status {
         val p = prefs(ctx)
-        val testOn = p.getBoolean(KEY_TEST, false)
+        val enabled = p.getBoolean(KEY_ENABLED, false)
         val autoOn = if (p.contains(KEY_AUTO_ON)) p.getBoolean(KEY_AUTO_ON, false) else null
         val from = ListenSchedule.planFrom(System.currentTimeMillis(), notBefore, p.getLong(KEY_DONE_UNTIL, 0L))
         val fromTime = Instant.ofEpochMilli(from).atZone(ZoneId.systemDefault())
-        val next = if (testOn) ListenSchedule.next(fromTime, ListenSchedule.MANUAL_TIMES) else null
-        return Status(testOn, autoOn, next)
+        val next = if (enabled) ListenSchedule.next(fromTime, ListenSchedule.MANUAL_TIMES) else null
+        return Status(enabled, autoOn, next)
     }
 
-    fun setTestOn(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_TEST, on).apply()
-        ListenLog(ctx).add("listening test switched ${if (on) "on" else "off"}")
+    fun setEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_ENABLED, on).apply()
+        ListenLog(ctx).add("automatic sync switched ${if (on) "on" else "off"}")
+        SyncAlerts.switched(ctx, on)
         schedule(ctx)
     }
 
@@ -94,7 +98,7 @@ object ListenScheduler {
             am.cancel(alarmIntent(app, null, REQ_DAILY))
             if (p.contains(KEY_NEXT)) {
                 p.edit().remove(KEY_NEXT).apply()
-                ListenLog(app).add("no listening planned (test is off)")
+                ListenLog(app).add("no listening planned (automatic sync is off)")
             }
             return null
         }
@@ -157,6 +161,7 @@ object ListenScheduler {
             i.putExtra(EXTRA_SYNC_AT, w.syncAt.toInstant().toEpochMilli())
             i.putExtra(EXTRA_END, w.end.toInstant().toEpochMilli())
             i.putExtra(EXTRA_LABEL, label)
+            i.putExtra(EXTRA_SCHEDULED, requestCode == REQ_DAILY)
         }
         return PendingIntent.getBroadcast(
             ctx, requestCode, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -213,7 +218,7 @@ class BootReceiver : BroadcastReceiver() {
                 "re-armed after $why: " + (w?.let {
                     "next listening ${ListenScheduler.fmt(it.start.toInstant().toEpochMilli())} to " +
                         "${ListenScheduler.fmt(it.end.toInstant().toEpochMilli())} (the watch's sync at ${it.label})"
-                } ?: "nothing planned (test is off)")
+                } ?: "nothing planned (automatic sync is off)")
             )
         } catch (e: Exception) {
             log.add("couldn't re-arm after $why: $e")

@@ -40,7 +40,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Listening test (PLAN Phase 3, step 1). Started by [ListenAlarmReceiver] just before
+/** Automatic sync (PLAN Phase 3). Started by [ListenAlarmReceiver] just before
  *  the watch's auto-sync time. Runs as a foreground service (quiet notification) so
  *  Android keeps it alive, listens until the window ends, then plans the next day. */
 class ListenService : Service() {
@@ -73,22 +73,27 @@ class ListenService : Service() {
         val syncAt = intent?.getLongExtra(ListenScheduler.EXTRA_SYNC_AT, now + 120_000) ?: (now + 120_000)
         val end = intent?.getLongExtra(ListenScheduler.EXTRA_END, syncAt + 1_200_000) ?: (syncAt + 1_200_000)
         val label = intent?.getStringExtra(ListenScheduler.EXTRA_LABEL) ?: "the watch's sync"
+        val scheduled = intent?.getBooleanExtra(ListenScheduler.EXTRA_SCHEDULED, false) ?: false
         // Keep the CPU awake for the window only, or timers stall while the screen is off.
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "trrrst:listen")
             .apply { setReferenceCounted(false); acquire((end - now).coerceAtLeast(0) + 120_000) }
         scope.launch {
+            val run = ListenRun(this@ListenService, log)
+            var stopped = false
             try {
                 val limit = (end - System.currentTimeMillis()).coerceAtLeast(0) + 60_000
-                val done = withTimeoutOrNull(limit) { ListenRun(this@ListenService, log).run(label, plannedStart, end) }
+                val done = withTimeoutOrNull(limit) { run.run(label, plannedStart, syncAt, end) }
                 if (done == null) log.add("hard time limit reached; stopped")
             } catch (e: CancellationException) {
+                stopped = true
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("TrrrstListen", "listening test failed", e)
                 log.add("listening test failed: $e")
             } finally {
                 finished = true
+                if (scheduled && !stopped && !run.synced) SyncAlerts.missed(this@ListenService, run.miss)
                 // Plan the next window *after* this one, even if this run ended early
                 // (e.g. Bluetooth off). Otherwise it restarts the same window every 5 s.
                 ListenScheduler.schedule(this@ListenService, notBefore = end)
@@ -109,8 +114,8 @@ class ListenService : Service() {
     private fun goForeground(): Boolean {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Watch listening test", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shown while the phone listens for the watch at its auto-sync time."
+            NotificationChannel(CHANNEL, "Waiting for the watch", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Shown quietly while the phone waits for the watch to call at its sync times."
                 setShowBadge(false)
             }
         )
@@ -119,8 +124,8 @@ class ListenService : Service() {
         )
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("Listening for your watch")
-            .setContentText("Ready to set the watch time when it calls.")
+            .setContentTitle("Waiting for your watch to call")
+            .setContentText("It syncs by itself. Nothing to do.")
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
@@ -154,14 +159,22 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
     private val clockFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private fun clock(ms: Long): String = clockFmt.format(Date(ms))
     private var probeResult = "the watch didn't call"
+    /** How the window went, for [SyncAlerts]: a sync worked, or why not ([miss] null =
+     *  the window says nothing, e.g. it only began after the call). */
+    var synced = false
+        private set
+    var miss: MissReason? = null
+        private set
     /** Set once the one connection of this window has been made. */
     @Volatile private var claimed = false
     /** The standing connection request is waiting for the watch right now. */
     @Volatile private var standingWaiting = false
 
-    suspend fun run(label: String, plannedStart: Long, end: Long) = coroutineScope {
+    suspend fun run(label: String, plannedStart: Long, syncAt: Long, end: Long) = coroutineScope {
         val now = System.currentTimeMillis()
         val saved = repo.savedWatch.value
+        var bluetoothOffAtCall = false
+        miss = SyncAlert.missWithoutCall(plannedStart, now, syncAt, bluetoothWasOff = false)
         log.add("=== listening test: $label, listening until ${ListenScheduler.fmt(end)}")
         log.add("alarm planned for ${clock(plannedStart)}, came %.1f s late".format((now - plannedStart) / 1000.0))
         log.add(phoneState())
@@ -174,6 +187,7 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
         }
         val dev = saved?.let { ble.remoteDevice(it.address) }
         if (dev == null) {
+            miss = MissReason.NO_WATCH
             log.add("no saved watch, nothing to wait for (connect once in the app first)")
             return@coroutineScope
         }
@@ -196,6 +210,10 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
             while (System.currentTimeMillis() < end && standing.isActive) {
                 delay(1_000)
                 val t = System.currentTimeMillis()
+                if (!bluetoothOffAtCall && !claimed && t in syncAt..syncAt + SyncAlert.CALL_GRACE_MS && !bluetoothOn()) {
+                    bluetoothOffAtCall = true
+                    miss = SyncAlert.missWithoutCall(plannedStart, now, syncAt, bluetoothWasOff = true)
+                }
                 if (t - lastBeat >= 60_000) {
                     lastBeat = t
                     log.add("still waiting: screen ${if (screenOn()) "on" else "off"}, " +
@@ -256,6 +274,7 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
             when {
                 ok == true -> {
                     claimed = true
+                    miss = MissReason.SYNC_FAILED   // unless the sync below works
                     log.add("connected by the standing request")
                     afterConnect(t0 = System.currentTimeMillis(), generation = generation)
                     return
@@ -324,6 +343,8 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
                     SyncStep.STEPS -> "steps read (kept on the watch) after ${BackgroundSync.secs(t)}"
                 })
             }
+            synced = result.ok
+            miss = SyncAlert.missFromSync(result)
             probeResult = "connected (reason: ${reason.label}); " +
                 (if (job.time) BackgroundSync.timeLine(timeAt) else "steps only") +
                 (if (job.steps) "; today's steps: ${result.steps ?: "none read"}" else "") +

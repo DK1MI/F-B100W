@@ -1,6 +1,7 @@
 package dev.trrrst.watch.data
 
 import android.content.Context
+import dev.trrrst.watch.SyncJob
 import dev.trrrst.watch.SyncTrigger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -8,13 +9,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One sync attempt. [time] is epoch milliseconds. [error] is plain English (from
- *  SyncMessages), never exception text. */
+ *  SyncMessages), never exception text. [job] is null in records saved before 2026-12-13. */
 data class SyncRecord(
     val time: Long,
     val trigger: SyncTrigger,
     val ok: Boolean,
     val steps: Int? = null,
     val error: String? = null,
+    val job: SyncJob? = null,
 )
 
 /** Pure list handling + JSON for the sync log (PLAN 1.4). Newest record first. */
@@ -33,6 +35,7 @@ object SyncLog {
                 .put("ok", r.ok)
             r.steps?.let { o.put("steps", it) }
             r.error?.let { o.put("error", it) }
+            r.job?.let { o.put("job", it.name) }
             arr.put(o)
         }
         return arr.toString()
@@ -51,6 +54,7 @@ object SyncLog {
                     ok = o.getBoolean("ok"),
                     steps = if (o.has("steps")) o.getInt("steps") else null,
                     error = if (o.has("error")) o.getString("error") else null,
+                    job = SyncJob.entries.find { it.name == o.optString("job") },
                 )
             }.getOrNull()
         }.take(MAX)

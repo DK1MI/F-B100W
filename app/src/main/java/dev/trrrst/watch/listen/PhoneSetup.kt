@@ -1,6 +1,6 @@
 package dev.trrrst.watch.listen
 
-/** Plain-English "Phone setup" advice for Settings → Background test (PLAN Phase 3,
+/** Plain-English "Phone setup" advice for Settings → Automatic sync (PLAN Phase 3,
  *  Part 2). Pure, unit-tested. MIUI (and other makers' battery savers) hold back or drop
  *  the listening alarms unless the app is allowed to run in the background. */
 object PhoneSetup {
@@ -43,7 +43,7 @@ object PhoneSetup {
         if (s.isXiaomi) {
             add("Recents: open the recent apps list, press and hold TRRRST Watch and tap the lock, so cleaning up doesn't close it.")
         }
-        add("Then use \"Test the wake-up\" to check it works.")
+        add("Then use \"Test the wake-up\" under Troubleshooting to check it works.")
     }
 
     /** Xiaomi, Redmi and POCO phones run MIUI / HyperOS. */

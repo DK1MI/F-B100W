@@ -1,5 +1,14 @@
 package dev.trrrst.watch.ui
 
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,13 +28,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import dev.trrrst.watch.WatchViewModel
 import dev.trrrst.watch.ble.BleManager
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.trrrst.watch.listen.ListenScheduler
+import dev.trrrst.watch.listen.ListenSchedule
 import dev.trrrst.watch.listen.PhoneSettings
 import dev.trrrst.watch.listen.PhoneSetup
+import dev.trrrst.watch.listen.SyncAlert
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 private val PERIODS = listOf(3, 5, 10, 60, 90, 120)
@@ -39,14 +52,14 @@ fun SettingsScreen(vm: WatchViewModel) {
     if (b == null || bs == null || prof == null || timer == null) {
         // The remembered watch can be seen and forgotten without a connection.
         Column(
-            // Scrolls: the Background test card and Phone setup box don't fit on one screen.
+            // Scrolls: the Automatic sync and Phone setup cards don't fit on one screen.
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             YourWatchSection(vm)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            ListenTestSection(vm)
+            AutomaticSyncSection(vm)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Connect to the watch to change its settings.")
         }
@@ -70,7 +83,7 @@ fun SettingsScreen(vm: WatchViewModel) {
     ) {
         item { YourWatchSection(vm) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-        item { ListenTestSection(vm) }
+        item { AutomaticSyncSection(vm) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { Text("Connected watch info", style = MaterialTheme.typography.titleSmall) }
         item {
@@ -193,113 +206,156 @@ private fun YourWatchSection(vm: WatchViewModel) {
     }
 }
 
-/** Switch for the background listening test (PLAN Phase 3, step 1). */
+/** Automatic sync (PLAN Phase 3): the switch, how the last one went, and what to fix. */
 @Composable
-private fun ListenTestSection(vm: WatchViewModel) {
-    val st = vm.listenStatus
-    Text("Background test", style = MaterialTheme.typography.titleSmall)
-    Card {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Listen when the watch syncs", Modifier.weight(1f))
-                Switch(checked = st.testOn, onCheckedChange = { vm.setListenTest(it) })
-            }
-            Text(
-                "Test. Around the watch's sync times (about 00:30, 06:30, 12:30 and 18:30), " +
-                    "the phone waits 30 minutes for your watch to call. At 00:30 and 12:30 (and whenever " +
-                    "you press D) it sets the watch time, and the watch shows OK. At 06:30 and 18:30 it " +
-                    "reads your steps instead (kept on the watch); the watch then shows TIME, which " +
-                    "just goes away. Everything is logged.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(listenStatusText(st, vm.savedWatch != null), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = { vm.listenNow() }) { Text("Listen now for 5 minutes") }
-            Text(
-                "Then press D on the watch (in normal time mode, phone within 1 m) to make it sync now.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            Text("Paired with this phone: ${vm.pairedText()}", style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(
-                onClick = { vm.pairTest() },
-                enabled = vm.connState == BleManager.ConnState.READY && !vm.busy,
-            ) { Text("Pair with this watch (test)") }
-            Text(
-                "Casio's manual says the watch only asks a paired phone for the time. Connect first, " +
-                    "then pair; if Android asks, tap Pair. To undo: unpair the watch in the phone's " +
-                    "Bluetooth settings, and on the watch hold C 1 s, hold A 2 s, press C twice, then " +
-                    "hold B 2 s until CLR stops flashing.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (vm.pairMessage.isNotEmpty()) Text(vm.pairMessage, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    PhoneSetupCard(vm)
-}
-
-/** Phone setup box (PLAN Phase 3, Part 2): what stops the listening alarms on this phone. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PhoneSetupCard(vm: WatchViewModel) {
+private fun AutomaticSyncSection(vm: WatchViewModel) {
     val ctx = LocalContext.current
-    // The user changes these in Android's settings and comes back: check again then.
+    // The user changes phone settings elsewhere and comes back: check again then.
     LifecycleResumeEffect(Unit) {
         vm.refreshPhoneSetup()
         onPauseOrDispose { }
     }
-    val s = vm.phoneSetup
+    // Bluetooth can also change from the quick-settings panel, without leaving the app.
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) = vm.refreshPhoneSetup()
+        }
+        ContextCompat.registerReceiver(
+            ctx, receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { ctx.unregisterReceiver(receiver) }
+    }
+    // Android 13+ asks before an app may show notifications. Sync works either way.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val st = vm.listenStatus
+    Text("Automatic sync", style = MaterialTheme.typography.titleSmall)
     Card {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Phone setup", style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Sync when the watch calls", Modifier.weight(1f))
+                Switch(checked = st.enabled, onCheckedChange = {
+                    vm.setAutomaticSync(it)
+                    if (it && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                })
+            }
             Text(
-                "Phones save battery by holding back apps in the background, so the listening " +
-                    "times can start hours late. To keep them on time:",
+                "The watch calls the phone about four times a day. At 00:30 and 12:30 the app sets its " +
+                    "time; at 06:30 and 18:30 it reads your steps. You only get a notification if " +
+                    "nothing has synced for a day.",
                 style = MaterialTheme.typography.bodySmall,
             )
-            PhoneSetup.steps(s).forEachIndexed { i, step ->
-                Text("${i + 1}. $step", style = MaterialTheme.typography.bodySmall)
+            if (st.enabled) {
+                Text(SyncAlert.lastSyncLine(vm.syncRecords, ZonedDateTime.now()), style = MaterialTheme.typography.bodyMedium)
+                st.next?.let { Text(nextSyncText(it), style = MaterialTheme.typography.bodyMedium) }
+                if (vm.phoneSetup.bluetoothOn == false) Warning(
+                    "Bluetooth is off, so the watch can't reach the phone. Switch it on to sync."
+                )
+                if (vm.savedWatch == null) Warning("No watch saved yet. Connect once so the app knows your watch.")
+                // syncAttention would say the same when the watch's own switch is off, so show one.
+                if (st.autoSyncOn == false) Warning(
+                    "Auto time sync is off on the watch, so it won't call. Connect, then switch it on below."
+                ) else vm.syncAttention?.let { Warning(it) }
             }
-            Text(PhoneSetup.bluetoothLine(s), style = MaterialTheme.typography.bodyMedium)
-            Text(PhoneSetup.batteryLine(s), style = MaterialTheme.typography.bodyMedium)
-            Text(PhoneSetup.alarmLine(s), style = MaterialTheme.typography.bodyMedium)
-            if (s.isXiaomi) Text("Autostart: the app can't check this, please look yourself.",
-                style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s.isXiaomi) OutlinedButton(onClick = { PhoneSettings.openAutostart(ctx) }) { Text("Autostart") }
-                OutlinedButton(onClick = { PhoneSettings.openAppInfo(ctx) }) { Text("App info") }
-                OutlinedButton(onClick = { PhoneSettings.openBatteryOptimisation(ctx) }) { Text("Battery optimisation") }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            OutlinedButton(onClick = { vm.testWakeUp() }) { Text("Test the wake-up") }
-            Text(
-                "Sets a test alarm 1 minute from now and listens for 5 minutes. Swipe the app away " +
-                    "and lock the phone; the log then shows how late the alarm came. Works with the " +
-                    "switch above on or off.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (vm.wakeTestMessage.isNotEmpty()) Text(vm.wakeTestMessage, style = MaterialTheme.typography.bodyMedium)
         }
+    }
+    if (st.enabled) {
+        Spacer(Modifier.height(8.dp))
+        Foldable("Phone setup", SyncAlert.showSetup(vm.syncRecords, vm.phoneSetup)) { PhoneSetupContent(vm) }
+    }
+    Spacer(Modifier.height(8.dp))
+    Foldable("Troubleshooting", false) { TroubleshootingContent(vm) }
+}
+
+@Composable
+private fun Warning(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** A card that opens and closes when its title is tapped. */
+@Composable
+private fun Foldable(title: String, startOpen: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable { mutableStateOf(startOpen) }
+    Card {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(if (open) "Hide" else "Show", style = MaterialTheme.typography.bodyMedium)
+        }
+        if (open) Column(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp), content = content,
+        )
     }
 }
 
-private fun listenStatusText(st: ListenScheduler.Status, hasSavedWatch: Boolean): String {
-    val main = when {
-        !st.testOn -> "Off."
-        else -> st.next?.let {
-            val day = when (it.start.toLocalDate()) {
-                LocalDate.now() -> "today"
-                LocalDate.now().plusDays(1) -> "tomorrow"
-                else -> it.start.toLocalDate().toString()
-            }
-            val fmt = DateTimeFormatter.ofPattern("HH:mm")
-            "Next listening: $day ${it.start.format(fmt)} to ${it.end.format(fmt)} (watch sync at ${it.label})."
-        } ?: "On."
+/** Phone setup (PLAN Phase 3, Part 2): what stops the sync alarms on this phone. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneSetupContent(vm: WatchViewModel) {
+    val ctx = LocalContext.current
+    val s = vm.phoneSetup
+    Text(
+        "Phones save battery by holding back apps in the background, so the app can wake up hours " +
+            "late and miss the watch. To keep it on time:",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    PhoneSetup.steps(s).forEachIndexed { i, step ->
+        Text("${i + 1}. $step", style = MaterialTheme.typography.bodySmall)
     }
-    val autoOff = if (st.testOn && st.autoSyncOn == false)
-        " The watch's Auto time sync is off, so it won't call: switch it on below (connect first)." else ""
-    return if (hasSavedWatch) main + autoOff
-    else "$main No watch saved yet: connect once so the test can connect to it."
+    Text(PhoneSetup.bluetoothLine(s), style = MaterialTheme.typography.bodyMedium)
+    Text(PhoneSetup.batteryLine(s), style = MaterialTheme.typography.bodyMedium)
+    Text(PhoneSetup.alarmLine(s), style = MaterialTheme.typography.bodyMedium)
+    if (s.isXiaomi) Text("Autostart: the app can't check this, please look yourself.",
+        style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (s.isXiaomi) OutlinedButton(onClick = { PhoneSettings.openAutostart(ctx) }) { Text("Autostart") }
+        OutlinedButton(onClick = { PhoneSettings.openAppInfo(ctx) }) { Text("App info") }
+        OutlinedButton(onClick = { PhoneSettings.openBatteryOptimisation(ctx) }) { Text("Battery optimisation") }
+    }
+}
+
+/** The tools from the listening test: wake-up test, Listen now and the pairing test. */
+@Composable
+private fun TroubleshootingContent(vm: WatchViewModel) {
+    OutlinedButton(onClick = { vm.testWakeUp() }) { Text("Test the wake-up") }
+    Text(
+        "Wakes the app 1 minute from now and waits 5 minutes for the watch. Swipe the app away, lock " +
+            "the phone, then press D on the watch: it should show OK. Works with the switch above on or off.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (vm.wakeTestMessage.isNotEmpty()) Text(vm.wakeTestMessage, style = MaterialTheme.typography.bodyMedium)
+    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+    OutlinedButton(onClick = { vm.listenNow() }) { Text("Listen now for 5 minutes") }
+    Text(
+        "Then press D on the watch (in normal time mode, phone within 1 m) to set its time now.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+    Text("Paired with this phone: ${vm.pairedText()}", style = MaterialTheme.typography.bodyMedium)
+    OutlinedButton(
+        onClick = { vm.pairTest() },
+        enabled = vm.connState == BleManager.ConnState.READY && !vm.busy,
+    ) { Text("Pair with this watch (test)") }
+    Text(
+        "Casio's manual says the watch only asks a paired phone for the time. Connect first, " +
+            "then pair; if Android asks, tap Pair. To undo: unpair the watch in the phone's " +
+            "Bluetooth settings, and on the watch hold C 1 s, hold A 2 s, press C twice, then " +
+            "hold B 2 s until CLR stops flashing.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (vm.pairMessage.isNotEmpty()) Text(vm.pairMessage, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** "Next: today at about 18:30." */
+private fun nextSyncText(w: ListenSchedule.Window): String {
+    val day = when (val d = w.syncAt.toLocalDate()) {
+        LocalDate.now() -> "today"
+        LocalDate.now().plusDays(1) -> "tomorrow"
+        else -> d.toString()
+    }
+    return "Next: $day at about ${w.syncAt.format(DateTimeFormatter.ofPattern("HH:mm"))}."
 }
 
 @Composable

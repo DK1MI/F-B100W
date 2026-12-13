@@ -41,6 +41,14 @@ class SyncMessagesTest {
         assertFalse(SyncMessages.timeNotSet(SyncJob.TIME).contains("steps", ignoreCase = true))
     }
 
+    @Test fun doneSaysOnlyWhatTheSyncDid() {
+        assertEquals("time synced, steps downloaded", SyncMessages.done(SyncResult(true, steps = 5)))
+        assertEquals("time synced, no new step data", SyncMessages.done(SyncResult(true)))
+        assertEquals("time synced", SyncMessages.done(SyncResult(true, job = SyncJob.TIME)))
+        assertEquals("steps read (kept on watch)",
+            SyncMessages.done(SyncResult(true, steps = 5, job = SyncJob.STEPS)))
+    }
+
     @Test fun messagesHaveNoHexAndGiveANextStep() {
         listOf(
             SyncMessages.NOT_CONNECTED, SyncMessages.CONNECTION_LOST,
