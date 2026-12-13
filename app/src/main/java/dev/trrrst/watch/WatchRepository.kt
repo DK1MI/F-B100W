@@ -160,6 +160,21 @@ class WatchRepository(
         ble.fail(WatchMatcher.NOT_YOUR_WATCH)
     }
 
+    // ---- step goal, remembered on the phone for the ring and streaks (PLAN Phase 6)
+
+    private val _stepGoal = MutableStateFlow(prefs.getInt("stepGoal", 0).takeIf { it > 0 })
+    /** The saved watch's step goal as last read, or null before the first read. */
+    val stepGoal: StateFlow<Int?> = _stepGoal
+
+    /** Keep [goal], just read from the connected watch, unless it's someone else's watch. */
+    fun rememberStepGoal(goal: Int) {
+        val here = ble.connectedAddress ?: return
+        val saved = _savedWatch.value ?: return
+        if (goal <= 0 || goal == _stepGoal.value || !WatchMatcher.sameAddress(here, saved.address)) return
+        prefs.edit().putInt("stepGoal", goal).apply()
+        _stepGoal.value = goal
+    }
+
     private fun loadCities(name: String): List<City> {
         val arr = org.json.JSONArray(app.assets.open(name).bufferedReader().readText())
         return (0 until arr.length()).map {

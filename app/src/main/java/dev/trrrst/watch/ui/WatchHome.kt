@@ -7,15 +7,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.trrrst.watch.SyncHistory
 import dev.trrrst.watch.WatchViewModel
 import dev.trrrst.watch.ble.BleManager
+import dev.trrrst.watch.data.StepStats
+import dev.trrrst.watch.data.StepStatsText
 import dev.trrrst.watch.data.StepStore
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 @Composable
@@ -33,6 +41,8 @@ fun Mono(text: String, large: Boolean = false, color: androidx.compose.ui.graphi
 fun WatchHome(vm: WatchViewModel) {
     val connected = vm.connState == BleManager.ConnState.READY
     val snap = vm.stepsSnapshot
+    val today = rememberNow().toLocalDate()
+    val stats = remember(vm.stepHistory, vm.stepGoal, today) { StepStats.of(vm.stepHistory, vm.stepGoal, today) }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -86,10 +96,15 @@ fun WatchHome(vm: WatchViewModel) {
                             ) { Text("Connect to update") }
                         }
                     }
-                    Mono(
-                        snap?.let { "%,d".format(it.todaySteps) } ?: "—",
-                        large = true, color = MaterialTheme.colorScheme.primary
-                    )
+                    val goal = vm.stepGoal
+                    if (snap != null && goal != null) {
+                        GoalRing(snap.todaySteps, goal, Modifier.align(Alignment.CenterHorizontally))
+                    } else {
+                        Mono(
+                            snap?.let { "%,d".format(it.todaySteps) } ?: "—",
+                            large = true, color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     if (snap != null) {
                         val details = StringBuilder("distance ${snap.todayDistance} m")
                         if (connected && snap.watchTime.isNotEmpty()) {
@@ -109,6 +124,7 @@ fun WatchHome(vm: WatchViewModel) {
                 }
             }
         }
+        if (stats != null) item { StatsCard(stats, vm.stepGoal, today) }
         val hist = vm.stepHistory.takeLast(14).reversed()
         if (hist.isNotEmpty()) {
             item { DailyHistoryChart(vm.stepHistory.takeLast(14)) }
@@ -117,6 +133,59 @@ fun WatchHome(vm: WatchViewModel) {
                 HistoryRow(d, vm.profile?.weight)
             }
         }
+    }
+}
+
+/** The steps inside a ring that fills up towards the goal. */
+@Composable
+private fun GoalRing(steps: Int, goal: Int, modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val track = accent.copy(alpha = 0.18f)
+    val progress = StepStatsText.progress(steps, goal)
+    Box(modifier.size(180.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val width = 12.dp.toPx()
+            val topLeft = Offset(width / 2, width / 2)
+            val arc = Size(size.width - width, size.height - width)
+            drawArc(track, 0f, 360f, false, topLeft, arc, style = Stroke(width))
+            if (progress > 0f) drawArc(
+                accent, -90f, 360f * progress, false, topLeft, arc,
+                style = Stroke(width, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Mono(StepStatsText.number(steps), large = true, color = accent)
+            Text("of ${StepStatsText.number(goal)}", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun StatsCard(s: StepStats.Stats, goal: Int?, today: LocalDate) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Step stats", style = MaterialTheme.typography.titleSmall)
+            StatRow("This week", StepStatsText.period(s.week))
+            StatRow("This month", StepStatsText.period(s.month))
+            if (s.streak != null && s.bestStreak != null) {
+                StatRow("Goal streak", StepStatsText.streak(s.streak, s.bestStreak))
+            }
+            StatRow("Best day", StepStatsText.bestDay(s.bestDay, today))
+            StatRow("Best week", StepStatsText.bestWeek(s.bestWeek, today))
+            Text(
+                StepStatsText.note(goal, s.upTo, today),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
     }
 }
 

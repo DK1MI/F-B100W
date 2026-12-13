@@ -260,9 +260,13 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 
 ## Phase 6: Better step stats
 
-- [ ] Pure `StepStats`: weekly/monthly totals, averages, current & best streak, best day, best week (Mon–Sun weeks).
-- [ ] Tests: gaps break streaks, today's partial day doesn't break a streak, month boundaries.
-- [ ] UI: goal progress ring on the home screen + stats card. Step goal cached in prefs for offline/widget use.
+**Built 2026-12-13 on `feat/step-stats` (on top of `feat/clear-messages`), waiting for the device test.** 129/129 tests, no new permissions, nothing new sent to the watch.
+
+- [~] Pure `StepStats`: weekly/monthly totals, averages, current & best streak, best day, best week (Mon–Sun weeks). Past days are compared with the current goal, since older goals aren't recorded (user-approved).
+- [~] The newest day in the history is unfinished, even if it was yesterday: just after midnight it still has the count from its last sync. It counts towards totals and bests and can extend a streak, but can't break one, and is left out of averages. If it isn't today, the card says when the steps were last read.
+- [~] Tests: gaps break streaks, an unfinished day doesn't, month and year boundaries, no goal, no data, texts.
+- [~] UI: goal ring around the steps on the Watch tab + *Step stats* card. The goal is cached in prefs `watch`/`stepGoal` (`WatchRepository.rememberStepGoal`, saved watch only) when the app loads or saves the profile, for offline and widget use. Background syncs don't read it, so a goal changed on the watch shows after the next connect from the app.
+- Checked on an emulator with made-up data, with and without a goal. **Still to check on the Mi 8:** connect once, the ring shows the watch's goal and still does after Disconnect; change the goal in Settings and the ring and streak follow; the totals match the history list.
 
 ## Phase 7: Home-screen widget (Jetpack Glance)
 
