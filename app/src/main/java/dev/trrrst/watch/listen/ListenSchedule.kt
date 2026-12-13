@@ -50,7 +50,7 @@ object ListenSchedule {
 
     /** "Test the wake-up" (PLAN Phase 3, Part 2): starts [WAKE_TEST_LEAD] from now, so the
      *  user has time to swipe the app away and lock the phone, and lasts [WAKE_TEST_LENGTH]. */
-    val WAKE_TEST_LEAD: Duration = Duration.ofMinutes(3)
+    val WAKE_TEST_LEAD: Duration = Duration.ofMinutes(1)
     val WAKE_TEST_LENGTH: Duration = Duration.ofMinutes(5)
     const val WAKE_TEST_LABEL = "wake-up test"
 

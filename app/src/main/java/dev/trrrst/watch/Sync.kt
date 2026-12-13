@@ -5,6 +5,16 @@ import kotlinx.coroutines.TimeoutCancellationException
 /** Who started a sync. Connecting from the app counts as MANUAL. */
 enum class SyncTrigger { MANUAL, BACKGROUND }
 
+/** A finished part of [WatchRepository.sync], reported for timing (background sync must
+ *  write the time within about 7 s of the watch calling). */
+enum class SyncStep { APP_INFO, TIME, STEPS }
+
+/** What a sync does. Manual syncs do both; a call the watch started does one (PLAN
+ *  Phase 3 proper, see listen/BackgroundSync). */
+enum class SyncJob(val time: Boolean, val steps: Boolean) {
+    TIME_AND_STEPS(true, true), TIME(true, false), STEPS(false, true),
+}
+
 /** Outcome of [WatchRepository.sync]. [steps] is today's count from this sync (null if
  *  the watch had no step data or the sync failed). [error] is plain English for the user.
  *  Without a known home city the steps are still downloaded but the result is not ok. */
@@ -23,8 +33,14 @@ object SyncMessages {
         "The watch time wasn't set because no home city is known. Pick your home city in the World tab and save it."
     const val TIME_NOT_SET =
         "Steps downloaded, but the watch time couldn't be set. Press Sync time to try again."
+    const val TIME_NOT_SET_BY_CALL =
+        "The watch called, but its time couldn't be set. The app tries again when the watch next calls. To do it now, hold C on the watch and press Connect."
     const val DIDNT_FINISH =
         "The sync didn't finish. Hold C on the watch and press Connect to try again."
+
+    /** Setting the time failed but the watch is still connected. Only claims the steps
+     *  were downloaded when [job] includes them. */
+    fun timeNotSet(job: SyncJob): String = if (job.steps) TIME_NOT_SET else TIME_NOT_SET_BY_CALL
 
     fun forFailure(e: Throwable, stillConnected: Boolean): String = when {
         !stillConnected -> CONNECTION_LOST

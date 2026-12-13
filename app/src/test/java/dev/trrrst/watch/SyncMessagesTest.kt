@@ -36,10 +36,16 @@ class SyncMessagesTest {
         assertEquals(SyncMessages.DIDNT_FINISH, msg)
     }
 
+    @Test fun timeNotSetOnlyMentionsStepsWhenTheyWereDownloaded() {
+        assertTrue(SyncMessages.timeNotSet(SyncJob.TIME_AND_STEPS).contains("Steps downloaded"))
+        assertFalse(SyncMessages.timeNotSet(SyncJob.TIME).contains("steps", ignoreCase = true))
+    }
+
     @Test fun messagesHaveNoHexAndGiveANextStep() {
         listOf(
             SyncMessages.NOT_CONNECTED, SyncMessages.CONNECTION_LOST,
             SyncMessages.NO_ANSWER, SyncMessages.DIDNT_FINISH,
+            SyncMessages.TIME_NOT_SET_BY_CALL,
         ).forEach {
             assertFalse(it, Regex("0x|[0-9][0-9a-f]{3,}", RegexOption.IGNORE_CASE).containsMatchIn(it))
             assertTrue(it, it.contains("Connect"))
