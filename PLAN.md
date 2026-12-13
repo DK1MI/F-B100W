@@ -245,7 +245,7 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 - [~] **Storage fixes** (user-approved): `steps.json` is replaced in one step (`SafeFile`: temporary file, then move), so a killed app can't leave half a file; an unreadable file is kept as `steps-damaged-<ms>.json` and Settings says so, instead of the next sync writing over it; a sync can no longer lower a saved day (e.g. the watch reports 0 after a reset).
 - Checked on an emulator: export through the file picker, then import into a wiped app with a damaged history file. **Still to check on the Mi 8:** the existing history is complete after the update, one export, and the file opens.
 
-**Open bug found 2026-12-13, must be fixed before 1 January 2027:** `Protocol.decodeStepRecord` requires the first byte to be `0x26`, but that byte is the year (BCD, 2026). From 2027 every step read fails (confirmed with a test: `0x26` decodes, `0x27` throws). A sync from the app tells the watch the steps were received (`commit`) before decoding, so those steps could be lost.
+**Bug fixed 2026-12-13 (same branch): step reads would have failed from 1 January 2027.** `Protocol.decodeStepRecord` required the first byte to be `0x26`, but that byte is the year (BCD). It now accepts any real date from 2026 on (tested with the captured record dated 2027, 2030 and 2079) and still refuses damaged data. Reading only, nothing sent to the watch changed. Not changed: a sync from the app still tells the watch the steps were received (`commit`) before decoding, so a record the app can't decode could be lost.
 
 ## Phase 5: Clearer feedback
 

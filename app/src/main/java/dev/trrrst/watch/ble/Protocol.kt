@@ -300,8 +300,15 @@ object Protocol {
         class Day(val daysAgo: Int, val steps: Int?, val distance: Int?)
     }
 
+    /** Starts with the watch's date and time in BCD: yy MM dd HH mm ss. Until 2026-12-13
+     *  the first byte had to be 0x26, which is the year, so reads would have failed from
+     *  2027. Anything that isn't a date from 2026 on is still refused as damaged. */
     fun decodeStepRecord(b: ByteArray): StepRecord {
-        require(b.size >= 400 && b[0] == 0x26.toByte())
+        require(b.size >= 400) { "step record too short" }
+        val stamp = (0 until 6).map { b[it].toInt() and 0xFF }
+        require(stamp.all { it shr 4 <= 9 && it and 0xF <= 9 }) { "step record date isn't BCD" }
+        val (yy, month, day) = stamp.map(::bcd)
+        require(yy >= 26 && month in 1..12 && day in 1..31) { "step record date out of range" }
         val ts = Calendar.getInstance().apply {
             set(2000 + bcd(b[0].toInt()), bcd(b[1].toInt()) - 1, bcd(b[2].toInt()),
                 bcd(b[3].toInt()), bcd(b[4].toInt()), bcd(b[5].toInt()))
