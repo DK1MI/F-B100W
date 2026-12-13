@@ -2,11 +2,11 @@
 
 Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). The `HANDOFF-phase*.md` files are older background only.
 
-Last updated: 2026-12-13, evening (Phase 8 built).
+Last updated: 2026-12-13, evening (Phases 8 and 7 built).
 
 ## Where things stand
 
-Phases 0–2 and background sync (PR #17) are merged into `master`. Six finished branches are stacked on each other, **not merged, waiting for the last device tests** (PRs #18–#22, none yet for branch 6; merge with a merge commit, in order):
+Phases 0–2 and background sync (PR #17) are merged into `master`. Seven finished branches are stacked on each other, **not merged, waiting for the last device tests** (PRs #18–#22, none yet for branches 6 and 7; merge with a merge commit, in order):
 
 | Merge order | Branch | What | Tests |
 | --- | --- | --- | --- |
@@ -15,11 +15,12 @@ Phases 0–2 and background sync (PR #17) are merged into `master`. Six finished
 | 3 | `feat/clear-messages` (`11308a6`) | Plain errors on every tab, "Last synced", sync history | 115 |
 | 4 | `feat/step-stats` (`b0e698f`) | Goal ring, step stats card (Phase 6) | 129 |
 | 5 | `fix/save-before-confirm` (`789b73f`) | Steps saved before the watch is told "received"; export/import survive turning the phone | 134 |
-| 6 | `feat/auto-time-zone` (not committed yet) | Automatic sync survives time-zone and summer-time changes; *Automatic time zone* setting (Phase 8) | 154 |
+| 6 | `feat/auto-time-zone` (`12f0b38`) | Automatic sync survives time-zone and summer-time changes; *Automatic time zone* setting (Phase 8) | 154 |
+| 7 | `feat/widget` (not committed yet) | Home-screen widget (Phase 7) | 165 |
 
 Branches 2–4 were checked on an emulator with made-up data, and so was the export/import fix in branch 5. No INTERNET and no new permissions.
 
-**The phone has branch 5 (everything except Phase 8).** The 16:48 build (branch 1 only) passed its 18:30 check, and branch 5 replaced it at 18:52.
+**The phone has branch 5 (everything except Phases 8 and 7).** The 16:48 build (branch 1 only) passed its 18:30 check, and branch 5 replaced it at 18:52.
 
 ## Next: device tests
 
@@ -56,10 +57,23 @@ Built on 2026-12-13, not installed. **Don't ask the user to install it until the
 - [ ] Set the phone back to London and **don't** connect. The watch's next automatic call comes one hour before the phone's usual time (11:30, 17:30, 23:30 or 05:30). The app waits for it and sets the time, also at 17:30/05:30. Afterwards the watch shows London time and calls at the normal times again.
 - [ ] Turn the phone's automatic time zone back on.
 
+**D. Branch 7 (widget).** Install it after C is done, so a problem can be traced to one change:
+- [ ] Hold an empty spot on the home screen → Widgets → *TRRRST steps* (2 x 2). It shows the same steps and goal as the app.
+- [ ] Tap it → the app opens. Connect → the widget changes after the sync.
+- [ ] Change the goal and the accent colour in Settings → the widget follows.
+- [ ] With the app closed: after 12:30 it shows "Synced 12:30", after 18:30 a new count and "Steps at 18:30".
+- [ ] Next morning before 06:30 it still shows yesterday's date with yesterday's count.
+- [ ] Restart the phone → the widget is still filled in.
+
 ## After that
 
 1. **Pairing test without the bond**, then maybe remove `PairTest` (PLAN Phase 3).
-2. Phase 7 (widget).
+2. **Cleanup, after all branches are merged** (the user says "do the cleanup"; ask about Android backup):
+   - Find-phone sound settings aren't saved (`finderSoundEnabled`/`finderSoundType` in `WatchViewModel`).
+   - Lint errors: byte-order mark in `StepCsv.kt`, permission checks in `PairTest.kt`.
+   - Unused: `saveDstMode`, `fetchSteps(peek)`, a few `Protocol` constants. Old "listening test" wording in comments and logs (keep the pref name `listenTest`).
+   - Old `HANDOFF-phase*.md` (PLAN links to some) and merged branches.
+   - Ask the user: `allowBackup` off? Android's own backup may copy the step history to their Google account.
 
 ## Working with the user
 
