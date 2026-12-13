@@ -3,6 +3,7 @@ package dev.trrrst.watch
 import android.app.Application
 import android.content.Context
 import android.media.RingtoneManager
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,12 +11,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.trrrst.watch.ble.BleManager
 import dev.trrrst.watch.ble.Protocol
+import dev.trrrst.watch.data.StepBackup
+import dev.trrrst.watch.data.StepCsv
 import dev.trrrst.watch.data.StepStore
 import dev.trrrst.watch.listen.ListenScheduler
 import dev.trrrst.watch.listen.SyncAlerts
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 class WatchViewModel(app: Application) : AndroidViewModel(app) {
     private val preferences = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -30,6 +36,71 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var stepHistory by mutableStateOf(steps.history())
         private set
+
+    // ---- step history backup (PLAN Phase 4). The user picks the file in Android's own
+    // file picker, so no storage permission is needed.
+    private val backupPrefs = app.getSharedPreferences("watch", Context.MODE_PRIVATE)
+    /** When the history was last exported (ms), 0 = never. */
+    var exportedAt by mutableStateOf(backupPrefs.getLong("stepsExportedAt", 0L))
+        private set
+    /** The history file was found damaged and no import has happened since. */
+    var historyDamaged by mutableStateOf((steps.damagedAt() ?: 0L) > backupPrefs.getLong("stepsImportedAt", 0L))
+        private set
+    /** Result of the last export or import (empty before the first). */
+    var backupMessage by mutableStateOf("")
+        private set
+
+    fun exportSteps(to: Uri) {
+        val days = steps.history()
+        viewModelScope.launch {
+            backupMessage = try {
+                withContext(Dispatchers.IO) {
+                    // "wt": replace the old content if the user picked an existing file.
+                    val stream = getApplication<Application>().contentResolver.openOutputStream(to, "wt")
+                    checkNotNull(stream) { "no stream" }.use { it.write(StepCsv.encode(days).toByteArray()) }
+                }
+                exportedAt = System.currentTimeMillis()
+                backupPrefs.edit().putLong("stepsExportedAt", exportedAt).apply()
+                StepBackup.exported(days.size)
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                android.util.Log.e("Trrrst", "step export failed", e)
+                StepBackup.EXPORT_FAILED
+            }
+        }
+    }
+
+    fun importSteps(from: Uri) {
+        viewModelScope.launch {
+            backupMessage = try {
+                val parsed = withContext(Dispatchers.IO) {
+                    val stream = getApplication<Application>().contentResolver.openInputStream(from)
+                    val text = checkNotNull(stream) { "no stream" }.bufferedReader().use { r ->
+                        val buf = CharArray(8192)
+                        val sb = StringBuilder()
+                        while (sb.length <= StepCsv.MAX_CHARS) {
+                            val n = r.read(buf)
+                            if (n < 0) break
+                            sb.append(buf, 0, n)
+                        }
+                        sb.toString()
+                    }
+                    if (text.length > StepCsv.MAX_CHARS) StepCsv.Parsed(emptyList(), 0)
+                    else StepCsv.parse(text, LocalDate.now())
+                }
+                val merged = steps.importDays(parsed.days)   // screen reloads via steps.changes
+                if (parsed.days.isNotEmpty()) {
+                    backupPrefs.edit().putLong("stepsImportedAt", System.currentTimeMillis()).apply()
+                    historyDamaged = false
+                }
+                StepBackup.imported(merged, parsed.skipped)
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                android.util.Log.e("Trrrst", "step import failed", e)
+                StepBackup.IMPORT_FAILED
+            }
+        }
+    }
 
     var connState by mutableStateOf(BleManager.ConnState.DISCONNECTED)
     var status by mutableStateOf("")

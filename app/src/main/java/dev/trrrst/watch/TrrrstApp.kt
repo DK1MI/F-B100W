@@ -16,7 +16,7 @@ class TrrrstApp : Application() {
     }
 
     val ble by lazy { BleManager(this) }
-    val steps by lazy { StepStore(this) }
+    val steps by lazy { StepStore(filesDir) }
     val syncLog by lazy { SyncLogStore(this) }
     val repository by lazy { WatchRepository(this, ble, steps, syncLog) }
 
