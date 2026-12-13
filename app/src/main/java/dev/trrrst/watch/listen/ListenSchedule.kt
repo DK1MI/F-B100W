@@ -2,6 +2,7 @@ package dev.trrrst.watch.listen
 
 import java.time.Duration
 import java.time.LocalTime
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -23,12 +24,23 @@ object ListenSchedule {
     data class Window(val start: ZonedDateTime, val syncAt: ZonedDateTime, val end: ZonedDateTime, val label: String)
 
     /** The next window that hasn't ended yet. If it has already begun, listening starts
-     *  [now]. Windows that overlap are merged into one. */
-    fun next(now: ZonedDateTime, times: List<LocalTime>): Window {
+     *  [now]. Windows that overlap are merged into one.
+     *
+     *  The watch calls at [times] on its *own* clock, which keeps the UTC offset it was
+     *  last set with ([watchOffsetMin], null = not known) until the next sync. So windows
+     *  are planned for that clock as well as the phone's (PLAN Phase 8): both, because the
+     *  watch may have switched to summer time by itself. Normally they're the same moments.
+     *  Not only while the two differ *now*: the window planned the evening before summer
+     *  time ends already has to be right for the morning after. */
+    fun next(now: ZonedDateTime, times: List<LocalTime>, watchOffsetMin: Int? = null): Window {
         require(times.isNotEmpty()) { "no sync times" }
-        val today = now.toLocalDate()
-        val syncs = listOf(today.minusDays(1), today, today.plusDays(1), today.plusDays(2))
-            .flatMap { d -> times.map { d.atTime(it).atZone(now.zone) } }
+        val clocks = listOfNotNull(now.zone, watchOffsetMin?.let { ZoneOffset.ofTotalSeconds(it * 60) })
+        val syncs = clocks
+            .flatMap { zone ->
+                val today = now.withZoneSameInstant(zone).toLocalDate()
+                (-1L..2L).flatMap { d -> times.map { today.plusDays(d).atTime(it).atZone(zone) } }
+            }
+            .map { it.withZoneSameInstant(now.zone) }   // shown in the phone's time
             .distinct()
             .sorted()
             .filter { it.plus(AFTER).isAfter(now) }
@@ -46,6 +58,28 @@ object ListenSchedule {
             if (lead.isAfter(now)) lead else now, first, end,
             inWindow.joinToString(", ") { it.format(hm) },
         )
+    }
+
+    /** Has the phone's UTC offset changed since the watch was last set? */
+    fun clocksDiffer(watchOffsetMin: Int?, phoneOffsetMin: Int): Boolean =
+        watchOffsetMin != null && watchOffsetMin != phoneOffsetMin
+
+    /** Until when a listening run that ended at [now] counts as done: normally the [end]
+     *  of its window. But if it just moved the watch to the phone's changed clock
+     *  ([clockCorrected]), the watch calls again at the phone's next sync time, which can
+     *  still be inside this (merged) window: then only until shortly before that. */
+    fun doneUntil(
+        now: ZonedDateTime, end: ZonedDateTime, clockCorrected: Boolean, times: List<LocalTime>,
+    ): ZonedDateTime {
+        if (!clockCorrected) return end
+        val today = now.toLocalDate()
+        val nextCall = listOf(today, today.plusDays(1))
+            .flatMap { d -> times.map { d.atTime(it).atZone(now.zone) } }
+            .filter { it.isAfter(now) }
+            .min()
+        if (!nextCall.isBefore(end)) return end
+        // At least a minute from now, so this run's service has stopped before the next starts.
+        return maxOf(nextCall.minus(LEAD), now.plusMinutes(1))
     }
 
     /** "Test the wake-up" (PLAN Phase 3, Part 2): starts [WAKE_TEST_LEAD] from now, so the

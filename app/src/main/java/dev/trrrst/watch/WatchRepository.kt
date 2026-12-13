@@ -10,6 +10,7 @@ import dev.trrrst.watch.data.StepStore
 import dev.trrrst.watch.data.SyncLogStore
 import dev.trrrst.watch.data.SyncRecord
 import dev.trrrst.watch.listen.ListenLog
+import dev.trrrst.watch.listen.ListenScheduler
 import dev.trrrst.watch.listen.SyncAlerts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.Calendar
 import java.util.Date
 import java.util.TimeZone
 
@@ -93,6 +95,8 @@ class WatchRepository(
     }
 
     private fun rememberWatch(w: SavedWatch) {
+        if (_savedWatch.value?.let { WatchMatcher.sameAddress(it.address, w.address) } != true)
+            ListenScheduler.forgetWatchClock(app)
         prefs.edit()
             .putString("savedAddress", w.address)
             .putString("savedName", w.name)
@@ -104,6 +108,7 @@ class WatchRepository(
     /** Forget the saved watch: the next F-B100W that connects is saved instead. */
     fun forgetWatch() {
         prefs.edit().remove("savedAddress").remove("savedName").remove("savedMac").apply()
+        ListenScheduler.forgetWatchClock(app)
         _savedWatch.value = null
         android.util.Log.d("Trrrst", "saved watch forgotten")
     }
@@ -189,13 +194,26 @@ class WatchRepository(
 
     // ---- home city, remembered on the phone (the watch forgets it on disconnect)
 
-    /** The city each sync sends: the one saved in the World tab, else the phone's zone. */
-    fun homeCity(): City? = HomeCity.choose(
-        prefs.getInt("homeCity", -1).takeIf { it >= 0 },
-        TimeZone.getDefault().id, homeCities,
-    )
+    /** The home city and summer-time mode each time sync sends, chosen at that moment
+     *  from the saved ones and the phone's time zone. Never saved back, so the user's own
+     *  city returns after a trip. [savedNo], [savedMode]: as if these were the saved ones. */
+    fun homeToSend(savedNo: Int? = savedHomeNo(), savedMode: Int = homeDstMode()): HomeCity.Choice? =
+        HomeCity.choose(savedNo, savedMode, TimeZone.getDefault().id, homeCities, followPhoneZone)
+
+    private fun savedHomeNo(): Int? = prefs.getInt("homeCity", -1).takeIf { it >= 0 }
+
+    /** The city saved in the World tab, or null if none was saved. */
+    fun savedHomeCity(): City? = savedHomeNo()?.let { no -> homeCities.find { it.no == no } }
 
     fun homeDstMode(): Int = prefs.getInt("homeDstMode", DstMode.AUTO)
+
+    /** Automatic time zone (PLAN Phase 8): the home city follows the phone. Off by default. */
+    var followPhoneZone: Boolean
+        get() = prefs.getBoolean("homeFollowsPhone", false)
+        set(on) {
+            prefs.edit().putBoolean("homeFollowsPhone", on).apply()
+            ListenLog(app).add("automatic time zone switched ${if (on) "on" else "off"}")
+        }
 
     fun rememberHomeCity(city: City, dstMode: Int) {
         prefs.edit().putInt("homeCity", city.no).putInt("homeDstMode", dstMode).apply()
@@ -229,17 +247,27 @@ class WatchRepository(
         val home = Protocol.DstSetting(0, city.no, city.tzMin, city.dstMin, city.rule)
         ble.write(home.encode())
         ble.write(world.encode())
-        ble.write(Protocol.encodeTime())
+        writeTime()
         afterTime()
+        if (followPhoneZone) ListenLog(app).add("home city sent: ${city.name} (automatic time zone is on)")
         val after = if (watchStarted) st else Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
         return HomeCityWrite(after, home, world)
+    }
+
+    /** Write the phone's time to a watch that has a home city (without one it ignores
+     *  this), and remember which clock it's on now: its calls follow that (PLAN Phase 8). */
+    suspend fun writeTime() {
+        val now = Calendar.getInstance()
+        ble.write(Protocol.encodeTime(now))
+        val offsetMin = (now.get(Calendar.ZONE_OFFSET) + now.get(Calendar.DST_OFFSET)) / 60_000
+        ListenScheduler.rememberWatchClock(app, offsetMin, replan = !testOwnsConnection)
     }
 
     /** Set the watch time (with the remembered home city, which the watch needs).
      *  Run inside [exclusive]. Returns false if no home city is known. */
     suspend fun setTime(): Boolean {
-        val city = homeCity() ?: return false
-        writeHomeCityAndTime(city, homeDstMode())
+        val home = homeToSend() ?: return false
+        writeHomeCityAndTime(home.city, home.dstMode)
         return true
     }
 
@@ -268,12 +296,12 @@ class WatchRepository(
                 val background = trigger == SyncTrigger.BACKGROUND
                 // The watch ignores a bare time write, so the time goes with the home city.
                 // If that part fails, still download the steps.
-                val city = homeCity()
+                val home = homeToSend()
                 val timeError = when {
                     !job.time -> null
-                    city == null -> SyncMessages.NO_HOME_CITY
+                    home == null -> SyncMessages.NO_HOME_CITY
                     else -> try {
-                        writeHomeCityAndTime(city, homeDstMode(), watchStarted = background) {
+                        writeHomeCityAndTime(home.city, home.dstMode, watchStarted = background) {
                             onStep(SyncStep.TIME)
                         }
                         null

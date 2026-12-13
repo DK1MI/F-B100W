@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import dev.trrrst.watch.HomeCity
 import dev.trrrst.watch.SyncHistory
 import dev.trrrst.watch.SyncMessages
 import dev.trrrst.watch.WatchViewModel
@@ -65,6 +66,8 @@ fun SettingsScreen(vm: WatchViewModel, onExport: () -> Unit, onImport: () -> Uni
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             AutomaticSyncSection(vm)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            AutomaticTimeZoneSection(vm)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             StepHistorySection(vm, onExport, onImport)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Connect to the watch to change its settings.")
@@ -90,6 +93,8 @@ fun SettingsScreen(vm: WatchViewModel, onExport: () -> Unit, onImport: () -> Uni
         item { YourWatchSection(vm) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { AutomaticSyncSection(vm) }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        item { AutomaticTimeZoneSection(vm) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { StepHistorySection(vm, onExport, onImport) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
@@ -282,6 +287,7 @@ private fun AutomaticSyncSection(vm: WatchViewModel) {
             if (st.enabled) {
                 Text(SyncAlert.lastSyncLine(vm.syncRecords, rememberNow()), style = MaterialTheme.typography.bodyMedium)
                 st.next?.let { Text(nextSyncText(it), style = MaterialTheme.typography.bodyMedium) }
+                if (st.clocksDiffer) Text(SyncAlert.CLOCKS_DIFFER, style = MaterialTheme.typography.bodyMedium)
                 if (vm.phoneSetup.bluetoothOn == false) Warning(
                     "Bluetooth is off, so the watch can't reach the phone. Switch it on to sync."
                 )
@@ -303,6 +309,29 @@ private fun AutomaticSyncSection(vm: WatchViewModel) {
     }
     Spacer(Modifier.height(8.dp))
     Foldable("Troubleshooting", false) { TroubleshootingContent(vm) }
+}
+
+/** Automatic time zone (PLAN Phase 8). Here and not in the World tab, which needs a connection. */
+@Composable
+private fun AutomaticTimeZoneSection(vm: WatchViewModel) {
+    rememberNow()   // the phone's zone can change elsewhere: look again on coming back
+    val line = if (vm.followPhoneZone) HomeCity.settingsLine(vm.homeToSend()) else null
+    Text("Automatic time zone", style = MaterialTheme.typography.titleSmall)
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Home city follows the phone", Modifier.weight(1f))
+                Switch(checked = vm.followPhoneZone, onCheckedChange = { vm.setAutomaticTimeZone(it) })
+            }
+            Text(
+                "The watch's time follows your phone either way. Switch this on to change the watch's home " +
+                    "city too when you travel, so world time stays right. The home city saved in the World " +
+                    "tab is kept for when you're back.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (line != null) Text(line, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 /** The last syncs, newest first (PLAN Phase 5). */

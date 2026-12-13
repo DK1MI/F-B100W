@@ -21,6 +21,12 @@ object SyncAlert {
     /** The watch calls about 30 s after its sync time. */
     const val CALL_GRACE_MS = 60_000L
 
+    /** Settings, after a time-zone or summer-time change, until the watch's time is set. */
+    const val CLOCKS_DIFFER =
+        "Your phone's clock has changed since the watch was last set. The watch may still call at the old " +
+            "times, so the app waits at both, and the next call sets the time. To do it now, hold C on the " +
+            "watch and press Connect."
+
     const val TITLE = "Your watch hasn't synced for a day"
 
     /** [since] = the last sync that worked, or when automatic sync was switched on if

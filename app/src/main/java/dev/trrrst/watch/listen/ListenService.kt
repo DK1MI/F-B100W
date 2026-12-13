@@ -37,6 +37,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
@@ -96,7 +98,11 @@ class ListenService : Service() {
                 if (scheduled && !stopped && !run.synced) SyncAlerts.missed(this@ListenService, run.miss)
                 // Plan the next window *after* this one, even if this run ended early
                 // (e.g. Bluetooth off). Otherwise it restarts the same window every 5 s.
-                ListenScheduler.schedule(this@ListenService, notBefore = end)
+                val zone = ZoneId.systemDefault()
+                val doneUntil = ListenSchedule.doneUntil(
+                    Instant.now().atZone(zone), Instant.ofEpochMilli(end).atZone(zone),
+                    run.clockCorrected, ListenSchedule.MANUAL_TIMES)
+                ListenScheduler.schedule(this@ListenService, notBefore = doneUntil.toInstant().toEpochMilli())
                 ServiceCompat.stopForeground(this@ListenService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -164,6 +170,9 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
     var synced = false
         private set
     var miss: MissReason? = null
+        private set
+    /** This run moved the watch to the phone's new time zone or summer time. */
+    var clockCorrected = false
         private set
     /** Set once the one connection of this window has been made. */
     @Volatile private var claimed = false
@@ -325,7 +334,9 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
             val reason = features?.let { Protocol.connectReason(it) } ?: Protocol.ConnectReason.UNKNOWN
             features?.let { log.add("read 10 after ${BackgroundSync.secs(since())} -> ${it.hex()} (reason: ${reason.label})") }
             val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-            val decision = BackgroundSync.decide(repo.savedWatch.value, ble.connectedAddress, reason, hour)
+            val clocksDiffer = ListenScheduler.clocksDiffer(ctx)
+            val decision = BackgroundSync.decide(
+                repo.savedWatch.value, ble.connectedAddress, reason, hour, clocksDiffer)
             log.add(decision.why)
             val job = decision.job
             if (job == null) {
@@ -344,6 +355,7 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
                 })
             }
             synced = result.ok
+            clockCorrected = clocksDiffer && timeAt != null
             miss = SyncAlert.missFromSync(result)
             probeResult = "connected (reason: ${reason.label}); " +
                 (if (job.time) BackgroundSync.timeLine(timeAt) else "steps only") +

@@ -2,11 +2,11 @@
 
 Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). The `HANDOFF-phase*.md` files are older background only.
 
-Last updated: 2026-12-13, 19:15.
+Last updated: 2026-12-13, evening (Phase 8 built).
 
 ## Where things stand
 
-Phases 0–2 and background sync (PR #17) are merged into `master`. Five finished branches are stacked on each other, **not merged, waiting for the last device tests** (PRs #18–#22; merge with a merge commit, in order):
+Phases 0–2 and background sync (PR #17) are merged into `master`. Six finished branches are stacked on each other, **not merged, waiting for the last device tests** (PRs #18–#22, none yet for branch 6; merge with a merge commit, in order):
 
 | Merge order | Branch | What | Tests |
 | --- | --- | --- | --- |
@@ -15,10 +15,11 @@ Phases 0–2 and background sync (PR #17) are merged into `master`. Five finishe
 | 3 | `feat/clear-messages` (`11308a6`) | Plain errors on every tab, "Last synced", sync history | 115 |
 | 4 | `feat/step-stats` (`b0e698f`) | Goal ring, step stats card (Phase 6) | 129 |
 | 5 | `fix/save-before-confirm` (`789b73f`) | Steps saved before the watch is told "received"; export/import survive turning the phone | 134 |
+| 6 | `feat/auto-time-zone` (not committed yet) | Automatic sync survives time-zone and summer-time changes; *Automatic time zone* setting (Phase 8) | 154 |
 
 Branches 2–4 were checked on an emulator with made-up data, and so was the export/import fix in branch 5. No INTERNET and no new permissions.
 
-**The phone has branch 5 (everything).** The 16:48 build (branch 1 only) passed its 18:30 check, and branch 5 replaced it at 18:52.
+**The phone has branch 5 (everything except Phase 8).** The 16:48 build (branch 1 only) passed its 18:30 check, and branch 5 replaced it at 18:52.
 
 ## Next: device tests
 
@@ -43,16 +44,22 @@ Then the user merges in the order above, and PLAN's `[~]` items for these become
 
 A missed window isn't a fault by itself: the user sometimes carries the watch without the phone, or the reverse. Ask before investigating.
 
-## Being worked on: Phase 8, automatic time zone
+## Then: Phase 8 device test
 
-Chosen by the user on 2026-12-13, before the widget. Branch `feat/auto-time-zone` (on top of branch 5). The plan is in PLAN Phase 8 and **needs the user's approval before building**. Part 1 also fixes a likely bug: automatic sync waits at the wrong times after a time-zone or summer-time change.
+Built on 2026-12-13, not installed. **Don't ask the user to install it until the 00:30 and 06:30 syncs on 14 Dec have been checked** (last box of B). What was built and why is in PLAN Phase 8.
 
-The phone stays on branch 5 until its overnight check is done (00:30 and 06:30 on 14 Dec).
+**C. Branch 6.** No travel needed; the phone's time zone is changed by hand (Android settings → Date & time → automatic time zone off):
+- [ ] Install, then Connect once. `listen.log` says "the watch's clock is now UTC (was not known)". Settings → *Automatic time zone* is off.
+- [ ] Switch it on. It says "The next time sync sends LONDON."
+- [ ] Set the phone to Paris time and open Settings: *Automatic sync* says the phone's clock has changed, and *Automatic time zone* says PARIS.
+- [ ] Connect → the watch shows Paris time, its home city is Paris and world time is right. The World tab says PARIS is sent, but the home city field still shows London. The "clock has changed" text is gone.
+- [ ] Set the phone back to London and **don't** connect. The watch's next automatic call comes one hour before the phone's usual time (11:30, 17:30, 23:30 or 05:30). The app waits for it and sets the time, also at 17:30/05:30. Afterwards the watch shows London time and calls at the normal times again.
+- [ ] Turn the phone's automatic time zone back on.
 
 ## After that
 
 1. **Pairing test without the bond**, then maybe remove `PairTest` (PLAN Phase 3).
-2. Phase 7 (widget), after Phase 8.
+2. Phase 7 (widget).
 
 ## Working with the user
 

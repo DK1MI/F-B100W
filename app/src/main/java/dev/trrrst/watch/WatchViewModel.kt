@@ -210,10 +210,22 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     val homeCities: List<City> get() = repo.homeCities
     val worldCities: List<City> get() = repo.worldCities
 
-    /** Home city and summer-time mode the app sends on every sync. The watch forgets
-     *  its own on disconnect, so the World tab shows these instead. */
-    fun savedHomeCity(): City? = repo.homeCity()
+    /** Home city and summer-time mode the app sends with the time. The watch can forget
+     *  its own, so the World tab shows these instead. */
+    fun homeToSend(): HomeCity.Choice? = repo.homeToSend()
+    /** The user's own, saved in the World tab. Differs from [homeToSend] when travelling
+     *  with automatic time zone on. */
+    fun savedHomeCity(): City? = repo.savedHomeCity()
     fun savedDstMode(): Int = repo.homeDstMode()
+
+    /** Automatic time zone (PLAN Phase 8): the home city follows the phone. */
+    var followPhoneZone by mutableStateOf(repo.followPhoneZone)
+        private set
+
+    fun setAutomaticTimeZone(on: Boolean) {
+        repo.followPhoneZone = on
+        followPhoneZone = on
+    }
 
     init {
         // Re-arm the automatic sync alarm (e.g. after the phone restarted).
@@ -249,6 +261,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
             repo.syncLog.records.collect {
                 syncRecords = it
                 syncAttention = SyncAlerts.current(getApplication())
+                listenStatus = ListenScheduler.status(getApplication())   // a time sync can move the next call
             }
         }
         viewModelScope.launch {
@@ -445,7 +458,9 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 ble.write(change(cur).encode())
                 // official app ends settings sessions with a time write: forces the
                 // display to re-render with the new settings (24h etc.)
-                ble.write(Protocol.encodeTime())
+                // Without a home city the watch ignores that write, so its clock stays as it was.
+                val city = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE)).homeCity
+                if (homeCities.any { it.no == city }) repo.writeTime() else ble.write(Protocol.encodeTime())
                 basic = Protocol.Basic.decode(ble.read(Protocol.OP_BASIC))
                 report(WatchAction.SETTINGS.done)
             }
@@ -503,7 +518,10 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun saveHomeCity(city: City, dstMode: Int) {   // 0=auto,1=on,2=off
         viewModelScope.launch {
             op(WatchAction.HOME_CITY) {
-                val w = repo.writeHomeCityAndTime(city, dstMode)
+                // With automatic time zone on, the watch gets the city for the phone's zone;
+                // the picked one is kept for when it applies.
+                val send = repo.homeToSend(city.no, dstMode) ?: HomeCity.Choice(city, dstMode, false)
+                val w = repo.writeHomeCityAndTime(send.city, send.dstMode)
                 // Remember it: every sync re-sends it, since the watch forgets it.
                 repo.rememberHomeCity(city, dstMode)
                 dstState = w.state

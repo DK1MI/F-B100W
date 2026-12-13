@@ -11,8 +11,9 @@ import org.junit.Test
 class BackgroundSyncTest {
     private val addr = "E5:33:5A:41:F8:03"
     private val saved = SavedWatch(addr, "CASIO F-B100W", null)
-    private fun job(reason: ConnectReason, hour: Int, address: String? = addr, w: SavedWatch? = saved) =
-        BackgroundSync.decide(w, address, reason, hour).job
+    private fun job(
+        reason: ConnectReason, hour: Int, address: String? = addr, w: SavedWatch? = saved, differ: Boolean = false,
+    ) = BackgroundSync.decide(w, address, reason, hour, differ).job
 
     @Test fun automaticCallsSplitTimeAndSteps() {
         assertEquals(SyncJob.TIME, job(ConnectReason.AUTO_SYNC, 0))
@@ -50,5 +51,18 @@ class BackgroundSyncTest {
         assertTrue(BackgroundSync.timeLine(1_900).startsWith("time written after 1.9 s (about 5.1 s"))
         assertTrue(BackgroundSync.timeLine(8_000).contains("later than the watch usually waits"))
         assertEquals("time not written", BackgroundSync.timeLine(null))
+    }
+
+    @Test fun changedClockMeansEveryCallSetsTheTime() {
+        listOf(0, 6, 7, 12, 18, 19).forEach {
+            assertEquals(SyncJob.TIME, job(ConnectReason.AUTO_SYNC, it, differ = true))
+            assertEquals(SyncJob.TIME, job(ConnectReason.UNKNOWN, it, differ = true))
+        }
+    }
+
+    @Test fun changedClockStillRespectsTheOtherRules() {
+        assertNull(job(ConnectReason.FIND_PHONE, 6, differ = true))
+        assertNull(job(ConnectReason.AUTO_SYNC, 6, address = "11:22:33:44:55:66", differ = true))
+        assertNull(job(ConnectReason.AUTO_SYNC, 6, w = null, differ = true))
     }
 }

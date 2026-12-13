@@ -116,4 +116,94 @@ class ListenScheduleTest {
         val now = ms(at(2026, 11, 25, 12, 25))
         assertEquals(now, ListenSchedule.planFrom(now, 0L, ms(at(2026, 11, 27, 12, 50))))
     }
+
+    // ---- the watch on another clock than the phone (PLAN Phase 8)
+
+    private fun inZone(zone: String, y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int = 0) =
+        ZonedDateTime.of(y, mo, d, h, mi, s, 0, ZoneId.of(zone))
+
+    /** The start of each window when every one runs to its end, as "dd HH:mm". */
+    private fun starts(from: ZonedDateTime, offsetMin: Int?, n: Int): List<String> {
+        var now = from
+        val f = java.time.format.DateTimeFormatter.ofPattern("dd HH:mm")
+        return (1..n).map {
+            val w = ListenSchedule.next(now, manual, offsetMin)
+            now = w.end
+            w.start.format(f)
+        }
+    }
+
+    @Test fun sameClockPlansNothingExtra() {
+        val now = at(2026, 12, 14, 1, 0)
+        assertEquals(ListenSchedule.next(now, manual), ListenSchedule.next(now, manual, 0))
+        assertEquals(starts(now, null, 8), starts(now, 0, 8))
+    }
+
+    @Test fun afterTravelBothClocksAreCovered() {
+        // Watch still on London time, phone in Paris: it calls at 07:30, 13:30… Paris time.
+        assertEquals(
+            listOf("14 06:20", "14 07:20", "14 12:20", "14 13:20", "14 18:20"),
+            starts(inZone("Europe/Paris", 2026, 12, 14, 2, 0), 0, 5))
+        // Phone in New York: five hours behind, on another date at first.
+        assertEquals(
+            listOf("13 19:20", "14 00:20", "14 01:20", "14 06:20"),
+            starts(inZone("America/New_York", 2026, 12, 13, 19, 0), 0, 4))
+    }
+
+    @Test fun sixHoursApartIsTheSameSetOfTimes() {
+        val now = inZone("Asia/Dhaka", 2026, 12, 14, 1, 0)
+        assertEquals(starts(now, null, 6), starts(now, 0, 6))
+    }
+
+    @Test fun halfHourApartIsOneWindow() {
+        val w = ListenSchedule.next(inZone("Asia/Kolkata", 2026, 12, 14, 3, 0), manual, 0)
+        assertEquals(inZone("Asia/Kolkata", 2026, 12, 14, 5, 50), w.start)
+        assertEquals(inZone("Asia/Kolkata", 2026, 12, 14, 6, 50), w.end)
+        assertEquals("06:00, 06:30", w.label)
+    }
+
+    @Test fun summerTimeStart() {
+        // 28 Mar 2027, 01:00 -> 02:00. The watch stays on winter time, or switches itself.
+        assertEquals(
+            listOf("28 00:20", "28 06:20", "28 07:20", "28 12:20", "28 13:20"),
+            starts(at(2027, 3, 27, 20, 0), 0, 5))
+    }
+
+    @Test fun summerTimeEndIsPlannedBeforeTheChange() {
+        // 31 Oct 2027, 02:00 -> 01:00. After the 00:30 window both clocks still agree, but
+        // a watch that stays on summer time calls at 05:30 winter time.
+        assertEquals(
+            listOf("31 00:20", "31 05:20", "31 06:20", "31 11:20"),
+            starts(at(2027, 10, 30, 20, 0), 60, 4))
+    }
+
+    @Test fun clocksDifferOnlyWhenKnown() {
+        assertEquals(false, ListenSchedule.clocksDiffer(null, 60))
+        assertEquals(false, ListenSchedule.clocksDiffer(60, 60))
+        assertEquals(true, ListenSchedule.clocksDiffer(0, 60))
+    }
+
+    @Test fun doneUntilIsNormallyTheEnd() {
+        val end = at(2026, 12, 14, 12, 50)
+        assertEquals(end, ListenSchedule.doneUntil(at(2026, 12, 14, 12, 30, 40), end, false, manual))
+        assertEquals(end, ListenSchedule.doneUntil(at(2026, 12, 14, 12, 30, 40), end, true, manual))
+        // D pressed before the call, same clock: unchanged.
+        assertEquals(end, ListenSchedule.doneUntil(at(2026, 12, 14, 12, 24), end, false, manual))
+    }
+
+    @Test fun correctedWatchCallsAgainInsideTheMergedWindow() {
+        // London watch in Kolkata calls at 06:00 and gets the time, so it calls at 06:30 too.
+        val k = "Asia/Kolkata"
+        val end = inZone(k, 2026, 12, 14, 6, 50)
+        val from = ListenSchedule.doneUntil(inZone(k, 2026, 12, 14, 6, 0, 40), end, true, manual)
+        assertEquals(inZone(k, 2026, 12, 14, 6, 20), from)
+        val w = ListenSchedule.next(from, manual, 330)
+        assertEquals(from, w.start)
+        assertEquals(inZone(k, 2026, 12, 14, 6, 30), w.syncAt)
+    }
+
+    @Test fun doneUntilLeavesTimeForTheServiceToStop() {
+        val now = at(2026, 12, 14, 12, 25)
+        assertEquals(now.plusMinutes(1), ListenSchedule.doneUntil(now, at(2026, 12, 14, 12, 50), true, manual))
+    }
 }
