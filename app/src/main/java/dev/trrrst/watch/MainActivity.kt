@@ -11,13 +11,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.trrrst.watch.data.StepCsv
 import dev.trrrst.watch.ui.*
 import kotlinx.coroutines.flow.collectLatest
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +70,16 @@ private enum class Tab(val label: String) { WATCH("Watch"), ALARMS("Alarms"), WO
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(vm: WatchViewModel) {
-    var tab by remember { mutableStateOf(Tab.WATCH) }
+    var tab by rememberSaveable { mutableStateOf(Tab.WATCH) }
+    // Registered here, not in Settings: turning the phone while the file picker is open
+    // recreates the screen, and the picked file only reaches a launcher that is there
+    // right away. In Settings it got lost, leaving an empty export (found 2026-12-13).
+    val exportSteps = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) vm.exportSteps(uri)
+    }
+    val importSteps = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importSteps(uri)
+    }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) {
         // The Watch tab shows these in its card. A newer result replaces the one showing.
@@ -100,7 +112,12 @@ fun AppScaffold(vm: WatchViewModel) {
                 Tab.WATCH -> WatchHome(vm)
                 Tab.ALARMS -> AlarmsScreen(vm)
                 Tab.WORLD -> WorldScreen(vm)
-                Tab.SETTINGS -> SettingsScreen(vm)
+                Tab.SETTINGS -> SettingsScreen(
+                    vm,
+                    onExport = { exportSteps.launch(StepCsv.fileName(LocalDate.now())) },
+                    // Any type: file apps label CSV files in different ways.
+                    onImport = { importSteps.launch(arrayOf("*/*")) },
+                )
             }
         }
     }
