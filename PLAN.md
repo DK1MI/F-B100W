@@ -268,6 +268,8 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 - [~] UI: goal ring around the steps on the Watch tab + *Step stats* card. The goal is cached in prefs `watch`/`stepGoal` (`WatchRepository.rememberStepGoal`, saved watch only) when the app loads or saves the profile, for offline and widget use. Background syncs don't read it, so a goal changed on the watch shows after the next connect from the app.
 - Checked on an emulator with made-up data, with and without a goal. **Still to check on the Mi 8:** connect once, the ring shows the watch's goal and still does after Disconnect; change the goal in Settings and the ring and streak follow; the totals match the history list.
 
+**Fix built 2026-12-13 on `fix/save-before-confirm` (on top of `feat/step-stats`), waiting for the device test:** a sync from the app told the watch "received" (`commit`) before the steps were decoded and saved, so unreadable data or a failed save could lose them. `BleManager.receive` now takes the saving code and answers afterwards (`SaveThenAnswer`, pure, tested): saved → "received"; failed → "cancel", so the watch keeps them. Same messages, only later. Automatic syncs always cancel, as before. 134/134 tests. **Still to check on the Mi 8:** one sync by connecting, one *Download*, one automatic step sync.
+
 ## Phase 7: Home-screen widget (Jetpack Glance)
 
 - [ ] Add `androidx.glance:glance-appwidget`. Check the merged manifest still has no INTERNET.
