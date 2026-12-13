@@ -18,8 +18,8 @@ fun AlarmsScreen(vm: WatchViewModel) {
     val ctx = LocalContext.current
     val src = vm.alarms
     if (src == null) {
-        Box(Modifier.fillMaxSize().wrapContentSize()) {
-            Text("Connect to the watch first")
+        Box(Modifier.fillMaxSize().wrapContentSize().padding(24.dp)) {
+            Text("Connect first: hold C on the watch and press Connect on the Watch tab.")
         }
         return
     }

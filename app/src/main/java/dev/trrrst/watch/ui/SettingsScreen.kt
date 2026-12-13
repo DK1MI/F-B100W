@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import dev.trrrst.watch.SyncHistory
+import dev.trrrst.watch.SyncMessages
 import dev.trrrst.watch.WatchViewModel
 import dev.trrrst.watch.ble.BleManager
 import dev.trrrst.watch.data.StepBackup
@@ -286,7 +288,7 @@ private fun AutomaticSyncSection(vm: WatchViewModel) {
                 style = MaterialTheme.typography.bodySmall,
             )
             if (st.enabled) {
-                Text(SyncAlert.lastSyncLine(vm.syncRecords, ZonedDateTime.now()), style = MaterialTheme.typography.bodyMedium)
+                Text(SyncAlert.lastSyncLine(vm.syncRecords, rememberNow()), style = MaterialTheme.typography.bodyMedium)
                 st.next?.let { Text(nextSyncText(it), style = MaterialTheme.typography.bodyMedium) }
                 if (vm.phoneSetup.bluetoothOn == false) Warning(
                     "Bluetooth is off, so the watch can't reach the phone. Switch it on to sync."
@@ -303,8 +305,37 @@ private fun AutomaticSyncSection(vm: WatchViewModel) {
         Spacer(Modifier.height(8.dp))
         Foldable("Phone setup", SyncAlert.showSetup(vm.syncRecords, vm.phoneSetup)) { PhoneSetupContent(vm) }
     }
+    if (vm.syncRecords.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Foldable("Sync history", false) { SyncHistoryContent(vm) }
+    }
     Spacer(Modifier.height(8.dp))
     Foldable("Troubleshooting", false) { TroubleshootingContent(vm) }
+}
+
+/** The last syncs, newest first (PLAN Phase 5). */
+@Composable
+private fun SyncHistoryContent(vm: WatchViewModel) {
+    val now = rememberNow()
+    vm.syncRecords.take(SyncHistory.SHOWN).forEach { r ->
+        Text(SyncHistory.row(r, now), style = MaterialTheme.typography.bodyMedium)
+        if (!r.ok) Text(
+            r.error ?: SyncMessages.DIDNT_FINISH,
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** The current time, read again whenever the app comes back to the front, so "today"
+ *  stays right if it was left open overnight. */
+@Composable
+internal fun rememberNow(): ZonedDateTime {
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    LifecycleResumeEffect(Unit) {
+        now = ZonedDateTime.now()
+        onPauseOrDispose { }
+    }
+    return now
 }
 
 @Composable

@@ -287,9 +287,16 @@ class WatchRepository(
         }
         val result = outcome.copy(job = job)
         _lastSync.value = result
-        syncLog.add(SyncRecord(System.currentTimeMillis(), trigger, result.ok, result.steps, result.error, job))
-        if (result.ok) SyncAlerts.syncWorked(app)
+        record(trigger, result)
         return result
+    }
+
+    /** Add a sync to the log ("Last synced", Sync history, the no-sync-for-a-day alert).
+     *  [sync] does this itself; the Sync time and Download buttons call it. */
+    fun record(trigger: SyncTrigger, result: SyncResult) {
+        syncLog.add(SyncRecord(
+            System.currentTimeMillis(), trigger, result.ok, result.steps, result.error, result.job))
+        if (result.ok) SyncAlerts.syncWorked(app)
     }
 
     /** Register this app on the watch if it has none (app info 0x22 all FF), which

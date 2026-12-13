@@ -21,7 +21,9 @@ data class SyncRecord(
 
 /** Pure list handling + JSON for the sync log (PLAN 1.4). Newest record first. */
 object SyncLog {
-    const val MAX = 10
+    /** More than Settings lists, so a run of syncs from the app doesn't push out the
+     *  last automatic one, which Settings and SyncAlert need. */
+    const val MAX = 30
 
     fun add(log: List<SyncRecord>, record: SyncRecord, max: Int = MAX): List<SyncRecord> =
         (listOf(record) + log).take(max)
@@ -62,7 +64,7 @@ object SyncLog {
 }
 
 /** The last [SyncLog.MAX] syncs, kept in SharedPreferences. For the sync history
- *  list (Phase 5) and the widget (Phase 7); not shown yet. */
+ *  list, "Last synced" and, later, the widget (Phase 7). */
 class SyncLogStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("watch", Context.MODE_PRIVATE)

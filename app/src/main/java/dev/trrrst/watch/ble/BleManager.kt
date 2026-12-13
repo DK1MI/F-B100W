@@ -113,7 +113,7 @@ class BleManager(private val context: Context) {
         }
         _found.value = null   // StateFlow drops re-emits of the same device: reset first
         _state.value = ConnState.SCANNING
-        _statusLine.value = "scanning — press the button on the watch"
+        _statusLine.value = ScanCheck.SEARCHING
         android.util.Log.d("TrrrstBLE", "scan started, saved watch ${savedAddress ?: "none"}")
         // This search has handed a watch over (or given up); ignore later results.
         var done = false
@@ -158,7 +158,7 @@ class BleManager(private val context: Context) {
             override fun onScanFailed(code: Int) {
                 android.util.Log.w("TrrrstBLE", "scan failed, code=$code")
                 done = true
-                fail("Couldn't search for the watch. Turn Bluetooth off and on again, then try again.")
+                fail(ScanCheck.SEARCH_FAILED)
             }
         }
         try {
@@ -179,7 +179,7 @@ class BleManager(private val context: Context) {
                 done = true
                 stopScanQuietly(scanner, cb)
                 _state.value = ConnState.DISCONNECTED
-                _statusLine.value = "watch not found"
+                _statusLine.value = ScanCheck.NOT_FOUND
             }
         }
     }
@@ -216,7 +216,7 @@ class BleManager(private val context: Context) {
         device = dev
         if (!autoConnect) {
             _state.value = ConnState.CONNECTING
-            _statusLine.value = "connecting…"
+            _statusLine.value = ScanCheck.CONNECTING
         }
         val cb = object : BluetoothGattCallback() {
             /** Callbacks from an older, already-replaced client are ignored. */
@@ -229,7 +229,7 @@ class BleManager(private val context: Context) {
                         gatt = g
                         if (autoConnect) {
                             _state.value = ConnState.CONNECTING
-                            _statusLine.value = "connecting…"
+                            _statusLine.value = ScanCheck.CONNECTING
                         }
                         g.requestMtu(512)
                     }
@@ -239,9 +239,11 @@ class BleManager(private val context: Context) {
                         // Release the client so Android doesn't revive it on the next connect.
                         g.close()
                         if (gatt === g) gatt = null
-                        writeWait?.complete(false)   // fail any in-flight op right away
+                        // Before failing the in-flight op, so its error says "connection lost".
+                        val wasConnecting = _state.value == ConnState.CONNECTING
                         _state.value = ConnState.DISCONNECTED
-                        _statusLine.value = "disconnected"
+                        _statusLine.value = if (wasConnecting) ScanCheck.CONNECT_FAILED else ScanCheck.DISCONNECTED
+                        writeWait?.complete(false)   // fail any in-flight op right away
                         if (cont.isActive) cont.resume(false) {}
                     }
                 }
@@ -260,9 +262,11 @@ class BleManager(private val context: Context) {
                     }.isSuccess
                     if (ok) {
                         _state.value = ConnState.READY
-                        _statusLine.value = "connected"
+                        _statusLine.value = ScanCheck.CONNECTED
                     } else {
-                        _statusLine.value = "notify setup failed"
+                        // Was left in CONNECTING, which kept the Connect button disabled.
+                        android.util.Log.w("TrrrstBLE", "notify setup failed")
+                        if (gatt === g) { closeGatt(); fail(ScanCheck.CONNECT_FAILED) }
                     }
                     if (cont.isActive) cont.resume(ok) {}
                 }
@@ -342,6 +346,9 @@ class BleManager(private val context: Context) {
     }
 
     fun disconnect() {
+        // Closing our side brings no callback, so say it here. Keep an error that's showing.
+        if (_state.value == ConnState.READY || _state.value == ConnState.CONNECTING)
+            _statusLine.value = ScanCheck.DISCONNECTED
         closeGatt()
         _found.value = null
         _state.value = ConnState.DISCONNECTED
@@ -426,7 +433,7 @@ class BleManager(private val context: Context) {
                 }
                 if (v.isNotEmpty() && v[0] == 0xFF.toByte()) {
                     android.util.Log.d("TrrrstBLE", "read ${"%02x".format(op)} -> error ${v.toHex()}")
-                    error("watch error 0xFF for 0x${"%02x".format(op)}")
+                    throw WatchRejected("watch error 0xFF for 0x${"%02x".format(op)}")
                 }
             }
             @Suppress("UNREACHABLE_CODE") error("unreachable")
@@ -435,9 +442,8 @@ class BleManager(private val context: Context) {
 
     suspend fun write(payload: ByteArray): Boolean = mutex.withLock {
         android.util.Log.d("TrrrstBLE", "write ${payload.toHex()}")
-        check(writeChar(Protocol.CHR_ALL_FEATURES, payload, noRsp = false)) {
-            "watch write failed: ${payload.toHex()}"
-        }
+        if (!writeChar(Protocol.CHR_ALL_FEATURES, payload, noRsp = false))
+            throw WatchRejected("watch write failed: ${payload.toHex()}")
         true
     }
 
@@ -472,6 +478,9 @@ class BleManager(private val context: Context) {
             }
         }
 }
+
+/** The watch answered with an error, or didn't confirm a write. The text is for logcat only. */
+class WatchRejected(message: String) : IllegalStateException(message)
 
 /** Name the watch advertises. */
 const val WATCH_NAME = "CASIO F-B100W"

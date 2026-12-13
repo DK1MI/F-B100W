@@ -42,10 +42,10 @@ class SyncMessagesTest {
     }
 
     @Test fun doneSaysOnlyWhatTheSyncDid() {
-        assertEquals("time synced, steps downloaded", SyncMessages.done(SyncResult(true, steps = 5)))
-        assertEquals("time synced, no new step data", SyncMessages.done(SyncResult(true)))
-        assertEquals("time synced", SyncMessages.done(SyncResult(true, job = SyncJob.TIME)))
-        assertEquals("steps read (kept on watch)",
+        assertEquals("Time set, steps downloaded.", SyncMessages.done(SyncResult(true, steps = 5)))
+        assertEquals("Time set, no new step data.", SyncMessages.done(SyncResult(true)))
+        assertEquals("Time set.", SyncMessages.done(SyncResult(true, job = SyncJob.TIME)))
+        assertEquals("Steps read (kept on the watch).",
             SyncMessages.done(SyncResult(true, steps = 5, job = SyncJob.STEPS)))
     }
 

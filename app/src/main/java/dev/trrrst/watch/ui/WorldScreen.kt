@@ -55,7 +55,7 @@ fun fmtTz(min: Int): String {
 fun WorldScreen(vm: WatchViewModel) {
     val st = vm.dstState
     if (st == null) {
-        Box(Modifier.fillMaxSize().wrapContentSize()) { Text("Connect to the watch first") }
+        Box(Modifier.fillMaxSize().wrapContentSize().padding(24.dp)) { Text("Connect first: hold C on the watch and press Connect on the Watch tab.") }
         return
     }
     // The watch forgets its home city on disconnect, so fall back to the one the app
