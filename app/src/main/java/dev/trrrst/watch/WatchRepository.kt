@@ -187,13 +187,21 @@ class WatchRepository(
 
     /** Home city + summer time, then the time: the sequence the watch needs before it
      *  accepts a time write (initial-sync style: 1D + both 1E, then 09). Run inside
-     *  [exclusive]. Returns what was written, for the screen. */
-    suspend fun writeHomeCityAndTime(city: City, dstMode: Int): HomeCityWrite {
+     *  [exclusive]. Returns what was written, for the screen. [watchStarted] = true for a
+     *  call the watch started (D / automatic), which ends the call once it has a time:
+     *  no leading bare time write (the watch hung up 0.3 s after it, before the city and
+     *  the real time, 2026-11-25 23:31) and no read-back after the time (the watch hung
+     *  up 1.2 s after the time and showed OK, 23:44). [afterTime] runs right after the
+     *  final time write, for timing. */
+    suspend fun writeHomeCityAndTime(
+        city: City, dstMode: Int, watchStarted: Boolean = false, afterTime: () -> Unit = {},
+    ): HomeCityWrite {
         // The watch hands out its two 1E slots in turn; a third 1E read with no write in
         // between gets error ff811e (seen 2026-11-17, right after the connect refresh had
         // read both). A write resets it, so start with a time write: harmless (the watch
         // ignores it without a city) and matches the sequence that worked on the watch.
-        ble.write(Protocol.encodeTime())
+        // A fresh background connection has read no 1E yet, so it skips this write.
+        if (!watchStarted) ble.write(Protocol.encodeTime())
         val st = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
         // Read both slots before writing, preserving live world-city parameters.
         ble.read(Protocol.OP_DST_SETTING) // current home slot, replaced below
@@ -206,7 +214,9 @@ class WatchRepository(
         ble.write(home.encode())
         ble.write(world.encode())
         ble.write(Protocol.encodeTime())
-        return HomeCityWrite(Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE)), home, world)
+        afterTime()
+        val after = if (watchStarted) st else Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
+        return HomeCityWrite(after, home, world)
     }
 
     /** Set the watch time (with the remembered home city, which the watch needs).
@@ -222,34 +232,50 @@ class WatchRepository(
     )
 
     /** The shared sync routine (PLAN 1.2): sync the watch's time, download today's
-     *  steps (committing them on the watch) and save them. Needs an open connection;
-     *  connecting is up to the caller for now (Phase 2/3 add connecting to the saved
-     *  watch). Never throws: failures come back as a plain-English [SyncResult]. */
-    suspend fun sync(trigger: SyncTrigger): SyncResult {
+     *  steps and save them. Needs an open connection. A MANUAL sync does both and clears
+     *  the steps on the watch (commit). A BACKGROUND sync (a call the watch started) does
+     *  one [job]: the watch hangs up about 1 s after it gets the time, so steps can't
+     *  follow the time; steps are only read, never cleared (user choices 2026-11-25).
+     *  [onStep] reports each finished part, for timing. Never throws: failures come back
+     *  as a plain-English [SyncResult]. */
+    suspend fun sync(
+        trigger: SyncTrigger, job: SyncJob = SyncJob.TIME_AND_STEPS, onStep: (SyncStep) -> Unit = {},
+    ): SyncResult {
         val result = if (ble.state.value != BleManager.ConnState.READY) {
             SyncResult(false, error = SyncMessages.NOT_CONNECTED)
         } else try {
             exclusive {
-                // Only reached for the saved watch (after isOurWatch / useThisWatch).
+                // Only reached for the saved watch (after isOurWatch / useThisWatch, or
+                // BackgroundSync.decide for a call from the watch).
                 registerAppIfNeeded()
+                onStep(SyncStep.APP_INFO)
+                val background = trigger == SyncTrigger.BACKGROUND
                 // The watch ignores a bare time write, so the time goes with the home city.
                 // If that part fails, still download the steps.
                 val city = homeCity()
-                val timeError = if (city == null) SyncMessages.NO_HOME_CITY else try {
-                    writeHomeCityAndTime(city, homeDstMode())
-                    null
-                } catch (e: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    android.util.Log.e("Trrrst", "sync: setting the time failed", e)
-                    if (ble.state.value != BleManager.ConnState.READY) throw e
-                    SyncMessages.TIME_NOT_SET
+                val timeError = when {
+                    !job.time -> null
+                    city == null -> SyncMessages.NO_HOME_CITY
+                    else -> try {
+                        writeHomeCityAndTime(city, homeDstMode(), watchStarted = background) {
+                            onStep(SyncStep.TIME)
+                        }
+                        null
+                    } catch (e: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        android.util.Log.e("Trrrst", "sync: setting the time failed", e)
+                        if (ble.state.value != BleManager.ConnState.READY) throw e
+                        SyncMessages.timeNotSet(job)
+                    }
                 }
-                val raw = ble.receive(Protocol.CAT_EXERCISE, commit = true)
+                if (!job.steps) return@exclusive SyncResult(timeError == null, error = timeError)
+                val raw = ble.receive(Protocol.CAT_EXERCISE, commit = !background)
                 val todaySteps = if (raw.isEmpty()) null else {
                     val rec = Protocol.decodeStepRecord(raw)
                     steps.ingest(rec)
                     rec.todaySteps
                 }
+                onStep(SyncStep.STEPS)
                 SyncResult(timeError == null, steps = todaySteps, error = timeError)
             }
         } catch (e: Exception) {

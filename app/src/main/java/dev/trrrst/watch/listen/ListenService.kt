@@ -18,6 +18,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.location.LocationManagerCompat
 import dev.trrrst.watch.MainActivity
+import dev.trrrst.watch.SyncStep
+import dev.trrrst.watch.SyncTrigger
 import dev.trrrst.watch.TrrrstApp
 import dev.trrrst.watch.ble.BleManager.ConnState
 import dev.trrrst.watch.ble.Protocol
@@ -37,7 +39,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 
 /** Listening test (PLAN Phase 3, step 1). Started by [ListenAlarmReceiver] just before
  *  the watch's auto-sync time. Runs as a foreground service (quiet notification) so
@@ -119,7 +120,7 @@ class ListenService : Service() {
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("Listening for your watch")
-            .setContentText("Test: noting what the watch does when it syncs.")
+            .setContentText("Ready to set the watch time when it calls.")
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
@@ -144,8 +145,9 @@ class ListenService : Service() {
 
 /** One listening window: a standing connection request to the saved watch, which
  *  Android's Bluetooth chip completes by itself the moment the watch advertises (PLAN
- *  Phase 3, Part 2b). One read-only connection per window. The scan was removed: with
- *  the screen off it never passed a single advert to the app on the Mi 8. */
+ *  Phase 3, Part 2b). One connection per window, which sets the time (Phase 3 proper).
+ *  The scan was removed: with the screen off it never passed a single advert to the app
+ *  on the Mi 8. */
 private class ListenRun(private val ctx: Context, private val log: ListenLog) {
     private val repo = (ctx.applicationContext as TrrrstApp).repository
     private val ble = repo.ble
@@ -278,68 +280,74 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
         }
     }
 
-    /** Connected: note anything the watch sends by itself, read the
-     *  connection reason, hang up. Nothing is written to the watch (apart from the
-     *  standard Bluetooth "send me notifications" switch that every connect sets). */
+    /** Connected (PLAN Phase 3 proper): read the connection reason, then run the normal
+     *  sync for the saved watch (home city + time, then the steps, read without clearing
+     *  them). The watch gives up about 7 s after connecting, so this starts at once.
+     *  Then wait briefly for the watch to hang up, and hang up ourselves if it doesn't.
+     *  testOwnsConnection stays set throughout, so the screen adds no reads. */
     private suspend fun afterConnect(t0: Long, generation: Int) {
-        fun secs() = "%.1f s".format((System.currentTimeMillis() - t0) / 1000.0)
+        fun since(t: Long = System.currentTimeMillis()) = t - t0
+        var wrote = false
         try {
-            repo.exclusive {
-                if (ble.state.value != ConnState.READY) {
-                    probeResult = "connected, but the watch had already hung up"
-                    log.add(probeResult)
-                    return@exclusive
-                }
-                // Read once at once and once after the wait: does waiting change the answer?
+            if (ble.state.value != ConnState.READY) {
+                probeResult = "connected, but the watch had already hung up"
+                log.add(probeResult)
+                return
+            }
+            val features = repo.exclusive {
                 try {
-                    val f0 = ble.read(Protocol.OP_BLE_FEATURES)
-                    log.add("read 10 at once -> ${f0.hex()} (reason: ${Protocol.connectReason(f0).label})")
-                } catch (e: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    log.add("read 10 at once failed: ${e.message}")
-                }
-                log.add("waiting 15 s to see whether the watch sends anything by itself")
-                var heard = 0
-                coroutineScope {
-                    val listener = launch {
-                        ble.notifications.collect { (uuid, v) ->
-                            heard++
-                            log.add("watch sent by itself on ${short(uuid)}: ${v.hex()}")
-                        }
-                    }
-                    withTimeoutOrNull(15_000) { ble.state.first { it != ConnState.READY } }
-                    listener.cancel()
-                }
-                if (ble.state.value != ConnState.READY) {
-                    probeResult = "connected, but the watch hung up after ${secs()} (it sent $heard message(s) by itself)"
-                    log.add(probeResult)
-                    return@exclusive
-                }
-                val f = try {
                     ble.read(Protocol.OP_BLE_FEATURES)
                 } catch (e: Exception) {
                     currentCoroutineContext().ensureActive()
                     log.add("read 10 failed: ${e.message}")
                     null
                 }
-                f?.let {
-                    log.add("read 10 -> ${it.hex()} (watch reports ${Protocol.decodeBleFeatures(it).first}, " +
-                        "reason: ${Protocol.connectReason(it).label})")
+            }
+            val reason = features?.let { Protocol.connectReason(it) } ?: Protocol.ConnectReason.UNKNOWN
+            features?.let { log.add("read 10 after ${BackgroundSync.secs(since())} -> ${it.hex()} (reason: ${reason.label})") }
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val decision = BackgroundSync.decide(repo.savedWatch.value, ble.connectedAddress, reason, hour)
+            log.add(decision.why)
+            val job = decision.job
+            if (job == null) {
+                probeResult = "connected (reason: ${reason.label}); ${decision.why}"
+                return
+            }
+            var timeAt: Long? = null
+            wrote = true
+            val result = repo.sync(SyncTrigger.BACKGROUND, job) { step ->
+                val t = since()
+                if (step == SyncStep.TIME) timeAt = t
+                log.add(when (step) {
+                    SyncStep.APP_INFO -> "app info checked after ${BackgroundSync.secs(t)}"
+                    SyncStep.TIME -> BackgroundSync.timeLine(t)
+                    SyncStep.STEPS -> "steps read (kept on the watch) after ${BackgroundSync.secs(t)}"
+                })
+            }
+            probeResult = "connected (reason: ${reason.label}); " +
+                (if (job.time) BackgroundSync.timeLine(timeAt) else "steps only") +
+                (if (job.steps) "; today's steps: ${result.steps ?: "none read"}" else "") +
+                (result.error?.let { "; $it" } ?: "")
+            log.add("background sync ${if (result.ok) "done" else "not complete"}: $probeResult")
+            if (ble.state.value == ConnState.READY) {
+                val hungUp = withTimeoutOrNull(BackgroundSync.HANG_UP_WAIT_MS) {
+                    ble.state.first { it != ConnState.READY }
                 }
-                probeResult = "connected; the watch sent $heard message(s) by itself; " +
-                    "the read ${if (f != null) "worked" else "failed"}"
-                log.add(probeResult)
+                log.add(if (hungUp != null) "the watch hung up after ${BackgroundSync.secs(since())}"
+                        else "the watch stayed connected ${BackgroundSync.secs(BackgroundSync.HANG_UP_WAIT_MS)} after the sync; hanging up")
+            } else {
+                log.add("the watch had hung up by ${BackgroundSync.secs(since())}")
             }
         } catch (e: CancellationException) {
             probeResult += " (interrupted when listening ended)"
             throw e
         } catch (e: Exception) {
-            probeResult = "connection test failed: $e"
+            probeResult = "background connection failed: $e"
             log.add(probeResult)
         } finally {
             // Always close the GATT client (hard rule), unless the app has since taken over.
             ble.disconnectIfStill(generation)
-            log.add("disconnected (test only, nothing written)")
+            log.add(if (wrote) "disconnected" else "disconnected (nothing written)")
             repo.testOwnsConnection = false
         }
     }
@@ -360,6 +368,5 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
     }
 
     private fun onOff(b: Boolean?) = when (b) { true -> "on"; false -> "off"; null -> "unknown" }
-    private fun short(uuid: UUID) = uuid.toString().substring(4, 8)
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 }

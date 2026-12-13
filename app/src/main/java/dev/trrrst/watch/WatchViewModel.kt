@@ -106,8 +106,10 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun testWakeUp() {
         val w = ListenScheduler.scheduleWakeTest(getApplication())
         val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-        wakeTestMessage = "Wake-up test set for ${w.start.format(hm)}. Now swipe the app away from " +
-            "Recents and lock the phone. Check back after ${w.end.format(hm)}."
+        val hms = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+        wakeTestMessage = "Wake-up test starts at ${w.start.format(hms)}. Now swipe the app away from " +
+            "Recents and lock the phone. Press D on the watch after ${w.start.format(hms)} and before " +
+            "${w.end.format(hm)}."
     }
 
     /** The app is closed at the watch's auto-sync time, so keep that time on the phone. */

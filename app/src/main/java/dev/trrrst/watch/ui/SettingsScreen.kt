@@ -205,10 +205,11 @@ private fun ListenTestSection(vm: WatchViewModel) {
                 Switch(checked = st.testOn, onCheckedChange = { vm.setListenTest(it) })
             }
             Text(
-                "Test only. Around the watch's sync times (about 00:30, 06:30, 12:30 and 18:30), " +
-                    "the phone waits 30 minutes for your watch to call, connects once to note why it " +
-                    "called, and logs what happened. Nothing on the watch is changed, so the watch " +
-                    "shows Err or gives up afterwards, which is harmless.",
+                "Test. Around the watch's sync times (about 00:30, 06:30, 12:30 and 18:30), " +
+                    "the phone waits 30 minutes for your watch to call. At 00:30 and 12:30 (and whenever " +
+                    "you press D) it sets the watch time, and the watch shows OK. At 06:30 and 18:30 it " +
+                    "reads your steps instead (kept on the watch); the watch then shows TIME, which " +
+                    "just goes away. Everything is logged.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(listenStatusText(st, vm.savedWatch != null), style = MaterialTheme.typography.bodyMedium)
@@ -272,7 +273,7 @@ private fun PhoneSetupCard(vm: WatchViewModel) {
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
             OutlinedButton(onClick = { vm.testWakeUp() }) { Text("Test the wake-up") }
             Text(
-                "Sets a test alarm 3 minutes from now and listens for 5 minutes. Swipe the app away " +
+                "Sets a test alarm 1 minute from now and listens for 5 minutes. Swipe the app away " +
                     "and lock the phone; the log then shows how late the alarm came. Works with the " +
                     "switch above on or off.",
                 style = MaterialTheme.typography.bodySmall,
