@@ -249,9 +249,14 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 
 ## Phase 5: Clearer feedback
 
-- [ ] `WatchError` types: BluetoothOff, LocationOff (Android 10 scan requirement), NotFound, ConnectionLost, Timeout, WatchRejected, PermissionMissing, Unknown.
-- [ ] Plain-English message + next step for each. Test that none contain raw hex.
-- [ ] "Last synced: today at 08:00" on the home screen. Last-10 sync history list.
+**Built 2026-12-13 on `feat/clear-messages` (on top of `feat/step-csv`), waiting for the device test.** 115/115 tests, no INTERNET, no new permissions, nothing new sent to the watch.
+
+- [~] Failures of a watch action: `WatchErrors` (pure, tested) turns the action (`WatchAction`) and cause (Bluetooth off, connection lost, no answer, refused, unknown) into what happened + what to do next. Search and connection texts are in `ScanCheck`. The technical text only goes to logcat. Saves say "may not have been saved", because the answer can get lost after the watch has saved.
+- [~] Tests: every message is plain English with a next step, no hex, no exception text.
+- [~] "Last synced: today 12:30" on the home screen; folded *Sync history* (last 10) in Settings (`SyncHistory`, pure, tested). The *Sync time* and *Download* buttons are now recorded too. The log keeps 30 (was 10), so syncs from the app don't push out the last automatic one.
+- [~] Results also show at the bottom of the other tabs (snackbar). Before, they only showed on the Watch tab, so a failed save on the Alarms tab went unseen.
+- [~] Fixed on the way: the status still said "connected" after pressing Disconnect; if switching on the watch's notifications failed while connecting, the app stayed in "connecting" with Connect disabled and the GATT client open (now closed, with an error); on a disconnect the state changes before the running action fails, so the error says "connection lost".
+- Checked on an emulator: home screen, history list, searching, and a forced error on the Alarms tab. **Still to check on the Mi 8:** connect, save an alarm ("Alarms saved."), Disconnect, and a real failure (walk out of range, then save).
 
 ## Phase 6: Better step stats
 

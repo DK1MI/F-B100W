@@ -1,14 +1,11 @@
 package dev.trrrst.watch.listen
 
-import dev.trrrst.watch.SyncJob
+import dev.trrrst.watch.SyncHistory
 import dev.trrrst.watch.SyncMessages
 import dev.trrrst.watch.SyncResult
 import dev.trrrst.watch.SyncTrigger
 import dev.trrrst.watch.data.SyncRecord
-import java.time.Instant
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** Why a listening window ended without a sync. Stored by name in prefs. */
 enum class MissReason { BLUETOOTH_OFF, NO_CALL, SYNC_FAILED, NO_HOME_CITY, NO_WATCH, PHONE_DELAYED, WATCH_AUTO_OFF }
@@ -85,26 +82,9 @@ object SyncAlert {
     /** "Last automatic sync: today 12:30, time set." for Settings. [records] newest first. */
     fun lastSyncLine(records: List<SyncRecord>, now: ZonedDateTime): String {
         val r = records.firstOrNull { it.trigger == SyncTrigger.BACKGROUND } ?: return "No automatic sync yet."
-        val t = whenText(r.time, now)
-        if (!r.ok) return "Last automatic sync: $t, didn't work. ${r.error ?: SyncMessages.DIDNT_FINISH}"
-        val readSteps = r.job?.steps ?: (r.steps != null)   // older records have no job
-        val what = when {
-            r.job == SyncJob.TIME_AND_STEPS -> "time set and steps read"
-            readSteps && r.steps != null -> "steps read (${"%,d".format(Locale.UK, r.steps)} that day so far)"
-            readSteps -> "the watch had no step data"
-            else -> "time set"
-        }
-        return "Last automatic sync: $t, $what."
-    }
-
-    private fun whenText(ms: Long, now: ZonedDateTime): String {
-        val t = Instant.ofEpochMilli(ms).atZone(now.zone)
-        val day = when (t.toLocalDate()) {
-            now.toLocalDate() -> "today"
-            now.toLocalDate().minusDays(1) -> "yesterday"
-            else -> t.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))
-        }
-        return "$day ${t.format(DateTimeFormatter.ofPattern("HH:mm"))}"
+        val t = SyncHistory.whenText(r.time, now)
+        return if (r.ok) "Last automatic sync: $t, ${SyncHistory.what(r)}."
+        else "Last automatic sync: $t, didn't work. ${r.error ?: SyncMessages.DIDNT_FINISH}"
     }
 
     /** Phone setup starts folded once automatic sync has worked, unless the phone is

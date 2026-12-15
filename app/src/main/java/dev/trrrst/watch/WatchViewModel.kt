@@ -18,6 +18,8 @@ import dev.trrrst.watch.listen.ListenScheduler
 import dev.trrrst.watch.listen.SyncAlerts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -258,16 +260,28 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             ble.findPhoneEvents.collectLatest { ringing ->
                 findPhoneRinging = ringing
-                if (ringing) log("*** FIND PHONE ***")
+                if (ringing) log("The watch is looking for this phone.")
                 updateRingtone(ringing)
             }
         }
         // Connecting to a found watch is handled by WatchRepository (app-scoped).
     }
 
-    fun log(msg: String) {
+    private fun log(msg: String) {
         logLine = msg
     }
+
+    /** Results of what the user just did. The Watch tab shows [logLine]; the other tabs
+     *  show these at the bottom of the screen, or a failed save would go unseen there. */
+    private val _results = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val results: SharedFlow<String> = _results
+
+    private fun report(msg: String) {
+        log(msg)
+        _results.tryEmit(msg)
+    }
+
+    private fun record(r: SyncResult) = repo.record(SyncTrigger.MANUAL, r)
 
     // ---- find-phone sound (phone side)
     private var ringtone: android.media.Ringtone? = null
@@ -308,22 +322,32 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     /** Queue complete operations in order (shared app-wide via the repository).
      *  Every multi-command change runs as one unit, and user actions are never
      *  silently discarded. */
-    private suspend fun <T> op(label: String, block: suspend () -> T): T? =
+    private suspend fun <T> op(action: WatchAction, block: suspend () -> T): T? =
         repo.exclusive {
             try {
                 block()
             } catch (e: Exception) {
                 // Rethrow real cancellation; a watch timeout is a failure to report.
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                android.util.Log.e("Trrrst", "$label failed", e)
-                log("$label failed: ${e.message}")
+                // The technical text is for logcat only; the user gets what to do next.
+                android.util.Log.e("Trrrst", "${action.name} failed", e)
+                val cause = WatchErrors.cause(
+                    e, stillConnected = ble.state.value == BleManager.ConnState.READY,
+                    bluetoothOn = dev.trrrst.watch.listen.PhoneSettings.state(getApplication()).bluetoothOn)
+                val message = WatchErrors.message(action, cause)
+                when (action) {
+                    WatchAction.TIME -> record(SyncResult(false, error = message, job = SyncJob.TIME))
+                    WatchAction.STEPS -> record(SyncResult(false, error = message, job = SyncJob.STEPS))
+                    else -> Unit
+                }
+                report(message)
                 null
             }
         }
 
     fun refreshAll() {
         viewModelScope.launch {
-            op("refresh") {
+            op(WatchAction.LOAD) {
                 val f = ble.read(Protocol.OP_BLE_FEATURES)
                 mac = Protocol.decodeBleFeatures(f).first
                 version = Protocol.decodeVersion(ble.read(Protocol.OP_VERSION))
@@ -342,7 +366,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 val s0 = Protocol.DstSetting.decode(ble.read(Protocol.OP_DST_SETTING))
                 val s1 = Protocol.DstSetting.decode(ble.read(Protocol.OP_DST_SETTING))
                 dstSettings = mapOf(s0.slot to s0, s1.slot to s1)
-                log("watch state loaded")
+                log(WatchAction.LOAD.done)
             }
             // Steps are downloaded by WatchRepository.sync() on each fresh connection.
         }
@@ -350,31 +374,36 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncTime() {
         viewModelScope.launch {
-            op("time sync") {
+            op(WatchAction.TIME) {
                 // The watch only takes the time together with a home city.
                 if (repo.setTime()) {
                     dstState = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
-                    log("time synced")
-                } else log(SyncMessages.NO_HOME_CITY)
+                    record(SyncResult(true, job = SyncJob.TIME))
+                    report(WatchAction.TIME.done)
+                } else {
+                    record(SyncResult(false, error = SyncMessages.NO_HOME_CITY, job = SyncJob.TIME))
+                    report(SyncMessages.NO_HOME_CITY)
+                }
             }
         }
     }
 
     fun fetchSteps(peek: Boolean = false) {
         viewModelScope.launch {
-            op("steps") {
+            op(WatchAction.STEPS) {
                 val raw = ble.receive(Protocol.CAT_EXERCISE, commit = !peek)
-                if (raw.isNotEmpty()) {
-                    steps.ingest(Protocol.decodeStepRecord(raw))   // screen reloads via steps.changes
-                    log(if (peek) "steps read (kept on watch)" else "steps downloaded")
-                } else log("no step data")
+                val rec = if (raw.isEmpty()) null else Protocol.decodeStepRecord(raw)
+                rec?.let { steps.ingest(it) }   // screen reloads via steps.changes
+                val result = SyncResult(true, steps = rec?.todaySteps, job = SyncJob.STEPS)
+                record(result)
+                report(if (rec != null && !peek) WatchAction.STEPS.done else SyncMessages.done(result))
             }
         }
     }
 
     fun saveAlarms(list: List<Protocol.Alarm>, chime: Boolean) {
         viewModelScope.launch {
-            op("alarms") {
+            op(WatchAction.ALARMS) {
                 val current = Protocol.decodeAlarms(
                     ble.read(Protocol.OP_ALARM1), ble.read(Protocol.OP_ALARM2_5)
                 )
@@ -386,7 +415,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 ble.write(a15); ble.write(a16)
                 alarms = Protocol.decodeAlarms(ble.read(Protocol.OP_ALARM1), ble.read(Protocol.OP_ALARM2_5))
                 hourlyChime = (alarms!![0].rawFlags and 0x80) != 0
-                log("alarms saved")
+                report(WatchAction.ALARMS.done)
             }
         }
     }
@@ -395,60 +424,60 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
      *  watch state, so rapid/concurrent toggles can't clobber each other. */
     fun saveBasic(change: (Protocol.Basic) -> Protocol.Basic) {
         viewModelScope.launch {
-            op("settings") {
+            op(WatchAction.SETTINGS) {
                 val cur = Protocol.Basic.decode(ble.read(Protocol.OP_BASIC))
                 ble.write(change(cur).encode())
                 // official app ends settings sessions with a time write: forces the
                 // display to re-render with the new settings (24h etc.)
                 ble.write(Protocol.encodeTime())
                 basic = Protocol.Basic.decode(ble.read(Protocol.OP_BASIC))
-                log("settings saved")
+                report(WatchAction.SETTINGS.done)
             }
         }
     }
 
     fun saveAutoSync(enabled: Boolean) {
         viewModelScope.launch {
-            op("auto-sync") {
+            op(WatchAction.AUTO_SYNC) {
                 val current = Protocol.BleSettings(ble.read(Protocol.OP_BLE_SETTINGS))
                 ble.write(current.withAutoSync(enabled))
                 bleSettings = Protocol.BleSettings(ble.read(Protocol.OP_BLE_SETTINGS))
                     .also { learnAutoSync(it) }
-                log("auto-sync saved")
+                report(WatchAction.AUTO_SYNC.done)
             }
         }
     }
 
     fun saveConnPeriod(minutes: Int) {
         viewModelScope.launch {
-            op("connection time") {
+            op(WatchAction.CONNECTION_TIME) {
                 val current = Protocol.BleSettings(ble.read(Protocol.OP_BLE_SETTINGS))
                 ble.write(current.withPeriod(minutes))
                 bleSettings = Protocol.BleSettings(ble.read(Protocol.OP_BLE_SETTINGS))
                     .also { learnAutoSync(it) }
-                log("connection time saved")
+                report(WatchAction.CONNECTION_TIME.done)
             }
         }
     }
 
     fun saveProfile(goal: Int, height: Int, weight: Int) {
         viewModelScope.launch {
-            op("goal") {
+            op(WatchAction.PROFILE) {
                 val cur = Protocol.Profile.decode(ble.read(Protocol.OP_EXERCISE))
                 ble.write(cur.copy(stepGoal = goal, height = height, weight = weight).encode())
                 profile = Protocol.Profile.decode(ble.read(Protocol.OP_EXERCISE))
-                log("goal saved")
+                report(WatchAction.PROFILE.done)
             }
         }
     }
 
     fun saveTimer(h: Int, m: Int, s: Int) {
         viewModelScope.launch {
-            op("timer") {
+            op(WatchAction.TIMER) {
                 val current = ble.read(Protocol.OP_TIMER)
                 ble.write(Protocol.encodeTimer(h, m, s, current))
                 timerRaw = ble.read(Protocol.OP_TIMER)
-                log("timer saved")
+                report(WatchAction.TIMER.done)
             }
         }
     }
@@ -456,13 +485,13 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     /** home city + DST mode (initial-sync style: 1D + both 1E, then time) */
     fun saveHomeCity(city: City, dstMode: Int) {   // 0=auto,1=on,2=off
         viewModelScope.launch {
-            op("home city") {
+            op(WatchAction.HOME_CITY) {
                 val w = repo.writeHomeCityAndTime(city, dstMode)
                 // Remember it: every sync re-sends it, since the watch forgets it.
                 repo.rememberHomeCity(city, dstMode)
                 dstState = w.state
                 dstSettings = mapOf(0 to w.home, 1 to w.world)
-                log("home city saved, time synced")
+                report(WatchAction.HOME_CITY.done)
             }
         }
     }
@@ -470,7 +499,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     /** world city change: official transaction type 1 */
     fun saveWorldCity(city: City, dstOn: Boolean) {
         viewModelScope.launch {
-            op("world city") {
+            op(WatchAction.WORLD_CITY) {
                 ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 0, 1))
                 val st = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
                 st.worldCity = city.no; st.worldAuto = true; st.worldDstOn = dstOn
@@ -483,7 +512,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 1, 1))
                 dstState = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
                 dstSettings = mapOf(0 to s0, 1 to world)
-                log("world city saved")
+                report(WatchAction.WORLD_CITY.done)
             }
         }
     }
@@ -491,7 +520,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     /** summer time mode: official transaction type 3 (0=auto,1=on,2=off) */
     fun saveDstMode(mode: Int) {
         viewModelScope.launch {
-            op("summer time") {
+            op(WatchAction.SUMMER_TIME) {
                 ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 0, 3))
                 val st = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
                 st.homeAuto = mode == 0
@@ -503,7 +532,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 1, 3))
                 dstState = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
-                log("summer time saved")
+                report(WatchAction.SUMMER_TIME.done)
             }
         }
     }
@@ -511,7 +540,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     /** home <-> world swap: official transaction type 2 */
     fun swapCities() {
         viewModelScope.launch {
-            op("swap") {
+            op(WatchAction.SWAP) {
                 ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 0, 2))
                 val st = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
                 val tmp = st.homeCity; st.homeCity = st.worldCity; st.worldCity = tmp
@@ -525,7 +554,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 1, 2))
                 dstState = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
                 dstSettings = mapOf(0 to home, 1 to world)
-                log("home ↔ world swapped")
+                report(WatchAction.SWAP.done)
             }
         }
     }

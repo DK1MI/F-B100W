@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.trrrst.watch.SyncHistory
 import dev.trrrst.watch.WatchViewModel
 import dev.trrrst.watch.ble.BleManager
 import dev.trrrst.watch.data.StepStore
@@ -50,8 +51,9 @@ fun WatchHome(vm: WatchViewModel) {
                         )
                     }
                     Text(vm.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    Text(SyncHistory.lastSynced(vm.syncRecords, rememberNow()), style = MaterialTheme.typography.bodySmall)
                     if (vm.logLine.isNotEmpty()) Text(vm.logLine, style = MaterialTheme.typography.bodySmall)
-                    if (vm.findPhoneRinging) Text("FIND PHONE — ringing", color = MaterialTheme.colorScheme.error)
+                    if (vm.findPhoneRinging) Text("Find phone: ringing", color = MaterialTheme.colorScheme.error)
                 }
             }
         }

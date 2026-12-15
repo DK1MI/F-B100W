@@ -43,10 +43,10 @@ object SyncMessages {
 
     /** One line for the screen after a sync that worked. Says only what the sync did. */
     fun done(r: SyncResult): String = when {
-        !r.job.steps -> "time synced"
-        r.steps == null -> if (r.job.time) "time synced, no new step data" else "no step data"
-        r.job.time -> "time synced, steps downloaded"
-        else -> "steps read (kept on watch)"
+        !r.job.steps -> "Time set."
+        r.steps == null -> if (r.job.time) "Time set, no new step data." else "The watch had no step data."
+        r.job.time -> "Time set, steps downloaded."
+        else -> "Steps read (kept on the watch)."
     }
 
     /** Setting the time failed but the watch is still connected. Only claims the steps

@@ -19,11 +19,11 @@ class SyncLogTest {
         assertEquals(listOf(rec(2), rec(1)), log)
     }
 
-    @Test fun keepsOnlyTheLastTen() {
+    @Test fun keepsOnlyTheLastThirty() {
         var log = emptyList<SyncRecord>()
-        (1..13).forEach { log = SyncLog.add(log, rec(it)) }
-        assertEquals(10, log.size)
-        assertEquals(rec(13), log.first())
+        (1..33).forEach { log = SyncLog.add(log, rec(it)) }
+        assertEquals(30, log.size)
+        assertEquals(rec(33), log.first())
         assertEquals(rec(4), log.last())
     }
 

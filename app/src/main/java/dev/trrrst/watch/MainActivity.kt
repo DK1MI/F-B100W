@@ -17,7 +17,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.trrrst.watch.ui.*
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +68,15 @@ private enum class Tab(val label: String) { WATCH("Watch"), ALARMS("Alarms"), WO
 @Composable
 fun AppScaffold(vm: WatchViewModel) {
     var tab by remember { mutableStateOf(Tab.WATCH) }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        // The Watch tab shows these in its card. A newer result replaces the one showing.
+        vm.results.collectLatest {
+            if (tab != Tab.WATCH) snackbar.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long)
+        }
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column {
                 CenterAlignedTopAppBar(title = {
