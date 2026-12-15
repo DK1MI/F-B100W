@@ -2,7 +2,7 @@
 
 Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). The `HANDOFF-phase*.md` files are older background only.
 
-Last updated: 2026-12-15 (logs checked up to 15 Dec 06:50; Phase 8 ready to install).
+Last updated: 2026-12-15, afternoon (Phase 8 installed; test C passed except the 18:30 check).
 
 ## Where things stand
 
@@ -20,7 +20,7 @@ Phases 0–2 and background sync (PR #17) are merged into `master`. Seven finish
 
 Branches 2–4 were checked on an emulator with made-up data, and so was the export/import fix in branch 5. No INTERNET and no new permissions.
 
-**The phone has branch 5 (everything except Phases 8 and 7).** The 16:48 build (branch 1 only) passed its 18:30 check, and branch 5 replaced it at 18:52.
+**The phone has branch 6 (everything except Phase 7), installed 15 Dec 12:02.** Before that, branch 5 from 13 Dec 18:52.
 
 ## Next: device tests
 
@@ -47,15 +47,18 @@ A missed window isn't a fault by itself: the user sometimes carries the watch wi
 
 ## Then: Phase 8 device test
 
-Built on 2026-12-13, not installed yet. The 14 Dec 00:30 and 06:30 syncs it was waiting for passed, so it's **ready to install**. What was built and why is in PLAN Phase 8.
+Built on 2026-12-13, installed 15 Dec 12:02. What was built and why is in PLAN Phase 8.
 
 **C. Branch 6.** No travel needed; the phone's time zone is changed by hand (Android settings → Date & time → automatic time zone off):
-- [ ] Install, then Connect once. `listen.log` says "the watch's clock is now UTC (was not known)". Settings → *Automatic time zone* is off.
-- [ ] Switch it on. It says "The next time sync sends LONDON."
-- [ ] Set the phone to Paris time and open Settings: *Automatic sync* says the phone's clock has changed, and *Automatic time zone* says PARIS.
-- [ ] Connect → the watch shows Paris time, its home city is Paris and world time is right. The World tab says PARIS is sent, but the home city field still shows London. The "clock has changed" text is gone.
-- [ ] Set the phone back to London and **don't** connect. The watch's next automatic call comes one hour before the phone's usual time (11:30, 17:30, 23:30 or 05:30). The app waits for it and sets the time, also at 17:30/05:30. Afterwards the watch shows London time and calls at the normal times again.
+- [x] Install, then Connect once. `listen.log` says "the watch's clock is now UTC (was not known)" (12:02:45). Settings → *Automatic time zone* is off.
+- [x] Switch it on (12:21, logged). 12:30 automatic sync: time in 2.6 s, "home city sent: LONDON (automatic time zone is on)".
+- [x] Set the phone to Paris time and open Settings: *Automatic sync* says the phone's clock has changed, and *Automatic time zone* says PARIS.
+- [x] Connect → the watch shows Paris time, its home city is Paris and world time is right ("the watch's clock is now UTC+01:00 (was UTC)", "home city sent: PARIS"). Saved home city stays London.
+- [x] Set the phone back to London and **don't** connect. Done with **Azores** (UTC-1) instead of Paris, so the call came at 13:30 London rather than 17:30: Azores connect at 12:46 London ("now UTC-01:00 (was UTC+01:00)"), phone back to London, and the app planned 13:20–13:50. The watch called at 13:30:30 (12:30 on its clock); the app logged "setting the time, because the phone's clock has changed", wrote it in 2.7 s, "the watch's clock is now UTC (was UTC-01:00)", "home city sent: LONDON". The user saw London time on the watch. The next window went back to 18:20–18:50. Paris (watch ahead) and Azores (watch behind) both covered.
+- [ ] The 18:30 call on 15 Dec comes at the normal time (steps job).
 - [ ] Turn the phone's automatic time zone back on.
+
+Seen in the log, for the cleanup: the window's first line names the sync in the watch's clock ("the watch's sync at 12:30" while listening 13:20–13:50 London), and log times follow whatever zone the phone was in when each line was written (Paris and Azores lines look out of order). Neither breaks anything.
 
 **D. Branch 7 (widget).** Install it after C is done, so a problem can be traced to one change:
 - [ ] Hold an empty spot on the home screen → Widgets → *TRRRST steps* (2 x 2). It shows the same steps and goal as the app.
@@ -73,6 +76,7 @@ Built on 2026-12-13, not installed yet. The 14 Dec 00:30 and 06:30 syncs it was 
    - Lint errors: byte-order mark in `StepCsv.kt`, permission checks in `PairTest.kt`.
    - Unused: `saveDstMode`, `fetchSteps(peek)`, a few `Protocol` constants. Old "listening test" wording in comments and logs (keep the pref name `listenTest`).
    - Old `HANDOFF-phase*.md` (PLAN links to some) and merged branches.
+   - `listen.log`: write times with their UTC offset (or in UTC) so lines don't look out of order after a time-zone change, and name the window's sync time in the phone's clock as well as the watch's.
    - Ask the user: `allowBackup` off? Android's own backup may copy the step history to their Google account.
 
 ## Working with the user
