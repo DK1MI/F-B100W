@@ -10,6 +10,7 @@ import dev.trrrst.watch.data.StepStore
 import dev.trrrst.watch.data.SyncLogStore
 import dev.trrrst.watch.data.SyncRecord
 import dev.trrrst.watch.listen.ListenLog
+import dev.trrrst.watch.listen.SyncAlerts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -241,7 +242,7 @@ class WatchRepository(
     suspend fun sync(
         trigger: SyncTrigger, job: SyncJob = SyncJob.TIME_AND_STEPS, onStep: (SyncStep) -> Unit = {},
     ): SyncResult {
-        val result = if (ble.state.value != BleManager.ConnState.READY) {
+        val outcome = if (ble.state.value != BleManager.ConnState.READY) {
             SyncResult(false, error = SyncMessages.NOT_CONNECTED)
         } else try {
             exclusive {
@@ -284,8 +285,10 @@ class WatchRepository(
             SyncResult(false, error = SyncMessages.forFailure(
                 e, stillConnected = ble.state.value == BleManager.ConnState.READY))
         }
+        val result = outcome.copy(job = job)
         _lastSync.value = result
-        syncLog.add(SyncRecord(System.currentTimeMillis(), trigger, result.ok, result.steps, result.error))
+        syncLog.add(SyncRecord(System.currentTimeMillis(), trigger, result.ok, result.steps, result.error, job))
+        if (result.ok) SyncAlerts.syncWorked(app)
         return result
     }
 

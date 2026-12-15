@@ -12,6 +12,7 @@ import dev.trrrst.watch.ble.BleManager
 import dev.trrrst.watch.ble.Protocol
 import dev.trrrst.watch.data.StepStore
 import dev.trrrst.watch.listen.ListenScheduler
+import dev.trrrst.watch.listen.SyncAlerts
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -58,13 +59,19 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     var dstState by mutableStateOf<Protocol.DstState?>(null)
     var dstSettings by mutableStateOf<Map<Int, Protocol.DstSetting>>(emptyMap())
 
-    /** Background listening test (PLAN Phase 3, step 1): switch, known auto-sync time, next run. */
+    /** Automatic sync (PLAN Phase 3): the switch, the watch's own setting, the next window. */
     var listenStatus by mutableStateOf(ListenScheduler.status(app))
         private set
 
-    fun setListenTest(on: Boolean) {
-        ListenScheduler.setTestOn(getApplication(), on)
-        listenStatus = ListenScheduler.status(getApplication())
+    /** Recent syncs (newest first) and, if none worked for a day, what to do about it. */
+    var syncRecords by mutableStateOf(repo.syncLog.records.value)
+        private set
+    var syncAttention by mutableStateOf(SyncAlerts.current(app))
+        private set
+
+    fun setAutomaticSync(on: Boolean) {
+        ListenScheduler.setEnabled(getApplication(), on)
+        refreshPhoneSetup()
     }
 
     /** Result of the last pairing test, for the screen (empty before the first). */
@@ -97,6 +104,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshPhoneSetup() {
         phoneSetup = dev.trrrst.watch.listen.PhoneSettings.state(getApplication())
         listenStatus = ListenScheduler.status(getApplication())
+        syncAttention = SyncAlerts.current(getApplication())
     }
 
     /** What the "Test the wake-up" button last did (empty before the first). */
@@ -127,7 +135,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun savedDstMode(): Int = repo.homeDstMode()
 
     init {
-        // Re-arm the listening test's alarm (e.g. after the phone restarted).
+        // Re-arm the automatic sync alarm (e.g. after the phone restarted).
         ListenScheduler.schedule(app)
         viewModelScope.launch {
             // Load the watch state whenever this screen sees the connection become
@@ -151,6 +159,12 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
             repo.pendingWatch.collect { pendingWatch = it }
         }
         viewModelScope.launch {
+            repo.syncLog.records.collect {
+                syncRecords = it
+                syncAttention = SyncAlerts.current(getApplication())
+            }
+        }
+        viewModelScope.launch {
             // Step data can change from outside this screen (sync on connect, later
             // background sync), so always reload it from the store.
             steps.changes.collect {
@@ -163,8 +177,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 when {
                     r == null -> Unit
                     !r.ok -> log(r.error ?: SyncMessages.DIDNT_FINISH)
-                    r.steps != null -> log("time synced, steps downloaded")
-                    else -> log("time synced, no new step data")
+                    else -> log(SyncMessages.done(r))
                 }
             }
         }

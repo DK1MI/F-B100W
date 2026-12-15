@@ -1,5 +1,6 @@
 package dev.trrrst.watch.data
 
+import dev.trrrst.watch.SyncJob
 import dev.trrrst.watch.SyncMessages
 import dev.trrrst.watch.SyncTrigger
 import org.junit.Assert.assertEquals
@@ -31,6 +32,7 @@ class SyncLogTest {
             rec(3),
             rec(2, ok = false),
             SyncRecord(1_700_000_000_001L, SyncTrigger.BACKGROUND, ok = true),   // no steps
+            SyncRecord(1_700_000_000_000L, SyncTrigger.BACKGROUND, ok = true, job = SyncJob.TIME),
         )
         assertEquals(log, SyncLog.fromJson(SyncLog.toJson(log)))
     }

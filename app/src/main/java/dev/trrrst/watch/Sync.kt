@@ -18,7 +18,10 @@ enum class SyncJob(val time: Boolean, val steps: Boolean) {
 /** Outcome of [WatchRepository.sync]. [steps] is today's count from this sync (null if
  *  the watch had no step data or the sync failed). [error] is plain English for the user.
  *  Without a known home city the steps are still downloaded but the result is not ok. */
-data class SyncResult(val ok: Boolean, val steps: Int? = null, val error: String? = null)
+data class SyncResult(
+    val ok: Boolean, val steps: Int? = null, val error: String? = null,
+    val job: SyncJob = SyncJob.TIME_AND_STEPS,
+)
 
 /** Plain-English sync failure messages, each with a next step (PLAN #7). No hex,
  *  no exception text. */
@@ -37,6 +40,14 @@ object SyncMessages {
         "The watch called, but its time couldn't be set. The app tries again when the watch next calls. To do it now, hold C on the watch and press Connect."
     const val DIDNT_FINISH =
         "The sync didn't finish. Hold C on the watch and press Connect to try again."
+
+    /** One line for the screen after a sync that worked. Says only what the sync did. */
+    fun done(r: SyncResult): String = when {
+        !r.job.steps -> "time synced"
+        r.steps == null -> if (r.job.time) "time synced, no new step data" else "no step data"
+        r.job.time -> "time synced, steps downloaded"
+        else -> "steps read (kept on watch)"
+    }
 
     /** Setting the time failed but the watch is still connected. Only claims the steps
      *  were downloaded when [job] includes them. */
