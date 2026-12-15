@@ -5,14 +5,17 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.core.content.ContextCompat
 import dev.trrrst.watch.MainActivity
 import dev.trrrst.watch.ble.Protocol
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.TimeZone
 
 /** Switches automatic sync on and off and sets its alarms (PLAN Phase 3).
  *  It listens around the watch's four daily sync times. Whether the watch's auto time
@@ -28,6 +31,8 @@ object ListenScheduler {
     private const val KEY_NEXT = "listenNextStart"
     /** End (ms) of the last listening window that finished: never restart it. */
     private const val KEY_DONE_UNTIL = "listenDoneUntil"
+    /** UTC offset (minutes) the phone had when it last set the watch's time. */
+    private const val KEY_WATCH_OFFSET = "watchUtcOffset"
 
     const val EXTRA_START = "start"
     const val EXTRA_SYNC_AT = "syncAt"
@@ -43,11 +48,14 @@ object ListenScheduler {
     /** "Listen now": how long, for pressing D on the watch by hand. */
     const val LISTEN_NOW_MS = 5 * 60_000L
 
-    /** [autoSyncOn] is null while the app hasn't read the watch's setting yet. */
+    /** [autoSyncOn] is null while the app hasn't read the watch's setting yet.
+     *  [clocksDiffer]: the phone changed time zone or summer time since it last set the
+     *  watch, so the watch may call at the old times (PLAN Phase 8). */
     data class Status(
         val enabled: Boolean,
         val autoSyncOn: Boolean?,
         val next: ListenSchedule.Window?,
+        val clocksDiffer: Boolean,
     )
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -61,9 +69,36 @@ object ListenScheduler {
         val autoOn = if (p.contains(KEY_AUTO_ON)) p.getBoolean(KEY_AUTO_ON, false) else null
         val from = ListenSchedule.planFrom(System.currentTimeMillis(), notBefore, p.getLong(KEY_DONE_UNTIL, 0L))
         val fromTime = Instant.ofEpochMilli(from).atZone(ZoneId.systemDefault())
-        val next = if (enabled) ListenSchedule.next(fromTime, ListenSchedule.MANUAL_TIMES) else null
-        return Status(enabled, autoOn, next)
+        val next = if (enabled) ListenSchedule.next(fromTime, ListenSchedule.MANUAL_TIMES, watchOffset(p)) else null
+        return Status(enabled, autoOn, next, clocksDiffer(ctx))
     }
+
+    private fun watchOffset(p: SharedPreferences): Int? =
+        if (p.contains(KEY_WATCH_OFFSET)) p.getInt(KEY_WATCH_OFFSET, 0) else null
+
+    fun clocksDiffer(ctx: Context): Boolean = ListenSchedule.clocksDiffer(
+        watchOffset(prefs(ctx)), TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000)
+
+    /** The watch's time was just set with this UTC offset. If that moved the watch to
+     *  another clock, its calls move too. [replan]: set the alarm again now (a listening
+     *  run does that itself when it ends). */
+    fun rememberWatchClock(ctx: Context, offsetMin: Int, replan: Boolean) {
+        val p = prefs(ctx)
+        val old = watchOffset(p)
+        if (old == offsetMin) return
+        val e = p.edit().putInt(KEY_WATCH_OFFSET, offsetMin)
+        // The last finished window was on the old clock: it must not hide one on the new.
+        if (old != null) e.remove(KEY_DONE_UNTIL)
+        e.apply()
+        ListenLog(ctx).add("the watch's clock is now ${utc(offsetMin)} (was ${old?.let { utc(it) } ?: "not known"})")
+        if (replan) schedule(ctx)
+    }
+
+    /** Another watch (or none) is saved now: its clock isn't known until the next sync. */
+    fun forgetWatchClock(ctx: Context) = prefs(ctx).edit().remove(KEY_WATCH_OFFSET).apply()
+
+    private fun utc(offsetMin: Int): String =
+        if (offsetMin == 0) "UTC" else "UTC${ZoneOffset.ofTotalSeconds(offsetMin * 60).id}"
 
     fun setEnabled(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_ENABLED, on).apply()

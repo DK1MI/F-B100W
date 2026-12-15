@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.trrrst.watch.City
+import dev.trrrst.watch.HomeCity
 import dev.trrrst.watch.WatchViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,8 +61,11 @@ fun WorldScreen(vm: WatchViewModel) {
     }
     // The watch forgets its home city on disconnect, so fall back to the one the app
     // remembers (and sends on every sync).
-    val watchHome = vm.homeCities.find { it.no == st.homeCity }
-    var home by remember { mutableStateOf(watchHome ?: vm.savedHomeCity()) }
+    // With automatic time zone on, the watch's city can be a travel one: show the user's
+    // own instead, so saving here doesn't replace it.
+    val following = vm.followPhoneZone
+    val watchHome = vm.homeCities.find { it.no == st.homeCity }.takeIf { !following }
+    var home by remember { mutableStateOf(watchHome ?: vm.savedHomeCity() ?: vm.homeToSend()?.city) }
     var world by remember { mutableStateOf(vm.worldCities.find { it.no == st.worldCity }) }
     var dstMode by remember(st) {
         mutableStateOf(
@@ -95,6 +99,7 @@ fun WorldScreen(vm: WatchViewModel) {
                 onClick = { home?.let { vm.saveHomeCity(it, dstMode) } },
                 enabled = !vm.busy && home != null
             ) { Text("Save home city") }
+            if (following) Text(HomeCity.worldLine(vm.homeToSend()), style = MaterialTheme.typography.bodyMedium)
         }
         item { HorizontalDivider() }
         item {
@@ -112,8 +117,9 @@ fun WorldScreen(vm: WatchViewModel) {
             }
             Text(
                 "Home time is synchronized from your phone, so it should reflect your current location. " +
-                    "World time is calculated as an offset from it. When travelling, let your phone " +
-                    "change time zone first, then update your home city.",
+                    "World time is calculated as an offset from it." +
+                    if (following) "" else " When travelling, let your phone change time zone first, then " +
+                        "update your home city, or switch on Automatic time zone in Settings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

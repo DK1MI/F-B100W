@@ -2,11 +2,11 @@
 
 Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). The `HANDOFF-phase*.md` files are older background only.
 
-Last updated: 2026-12-13, 18:50.
+Last updated: 2026-12-13, evening (Phase 8 built).
 
 ## Where things stand
 
-Phases 0–2 and background sync (PR #17) are merged into `master`. Five finished branches are stacked on each other, **not merged, waiting for device tests**:
+Phases 0–2 and background sync (PR #17) are merged into `master`. Six finished branches are stacked on each other, **not merged, waiting for the last device tests** (PRs #18–#22, none yet for branch 6; merge with a merge commit, in order):
 
 | Merge order | Branch | What | Tests |
 | --- | --- | --- | --- |
@@ -14,11 +14,12 @@ Phases 0–2 and background sync (PR #17) are merged into `master`. Five finishe
 | 2 | `feat/step-csv` (`0c5bfe5`) | Step history export/import, storage fixes, fix for step reads failing from 1 Jan 2027 | 110 |
 | 3 | `feat/clear-messages` (`11308a6`) | Plain errors on every tab, "Last synced", sync history | 115 |
 | 4 | `feat/step-stats` (`b0e698f`) | Goal ring, step stats card (Phase 6) | 129 |
-| 5 | `fix/save-before-confirm` (`09eb4ef` + the export fix) | Steps saved before the watch is told "received"; export/import survive turning the phone | 134 |
+| 5 | `fix/save-before-confirm` (`789b73f`) | Steps saved before the watch is told "received"; export/import survive turning the phone | 134 |
+| 6 | `feat/auto-time-zone` (not committed yet) | Automatic sync survives time-zone and summer-time changes; *Automatic time zone* setting (Phase 8) | 154 |
 
 Branches 2–4 were checked on an emulator with made-up data, and so was the export/import fix in branch 5. No INTERNET and no new permissions.
 
-**The phone has the 16:48 build from 13 Dec = branch 1 only.** Its check is done, so the user can now install branch 5, which contains everything.
+**The phone has branch 5 (everything except Phase 8).** The 16:48 build (branch 1 only) passed its 18:30 check, and branch 5 replaced it at 18:52.
 
 ## Next: device tests
 
@@ -28,14 +29,14 @@ Branches 2–4 were checked on an emulator with made-up data, and so was the exp
 - [ ] Settings shows "Last automatic sync: today 18:30, steps read (9,679 that day so far)" (the user looks).
 - [ ] Optional: Bluetooth off for a day → one notification with the likely reason.
 
-**B. Install branch 5, then:**
-- [ ] *Step history* still goes back to at least 10 Nov 2026. If not, stop and look at `files/` for `steps-damaged-*.json`.
-- [ ] Export, and the file opens. Export again, turning the phone before Save → "Exported … days."
-- [ ] Connect → the sync finishes, today's steps show, and the ring has the same goal as *Settings → Profile & goal*.
-- [ ] *Download* → no error, the count doesn't drop.
-- [ ] Save an alarm → "Alarms saved." at the bottom of the Alarms tab.
-- [ ] Change the goal in Settings → the ring and streak follow.
-- [ ] Disconnect → the status says "Disconnected.", and the ring and goal stay.
+**B. Branch 5, installed 13 Dec 18:52** (ticked = the user said it looks good, or seen in the phone's data):
+- [x] *Step history* still goes back to 10 Nov 2026 (34 days, no gaps). If not, stop and look at `files/` for `steps-damaged-*.json`.
+- [x] Export, and the file opens. Export again, turning the phone before Save → "Exported … days."
+- [x] Connect → the sync finishes, today's steps show, and the ring has the same goal as *Settings → Profile & goal*.
+- [x] *Download* → no error, the count doesn't drop.
+- [x] Save an alarm → "Alarms saved." at the bottom of the Alarms tab.
+- [x] Change the goal in Settings → the ring and streak follow.
+- [x] Disconnect → the status says "Disconnected.", and the ring and goal stay.
 - [ ] Connect, walk out of range, save an alarm → a clear error, up to about 10 s later.
 - [ ] Next automatic syncs in the log: time at 00:30, steps at 06:30.
 
@@ -43,10 +44,22 @@ Then the user merges in the order above, and PLAN's `[~]` items for these become
 
 A missed window isn't a fault by itself: the user sometimes carries the watch without the phone, or the reverse. Ask before investigating.
 
+## Then: Phase 8 device test
+
+Built on 2026-12-13, not installed. **Don't ask the user to install it until the 00:30 and 06:30 syncs on 14 Dec have been checked** (last box of B). What was built and why is in PLAN Phase 8.
+
+**C. Branch 6.** No travel needed; the phone's time zone is changed by hand (Android settings → Date & time → automatic time zone off):
+- [ ] Install, then Connect once. `listen.log` says "the watch's clock is now UTC (was not known)". Settings → *Automatic time zone* is off.
+- [ ] Switch it on. It says "The next time sync sends LONDON."
+- [ ] Set the phone to Paris time and open Settings: *Automatic sync* says the phone's clock has changed, and *Automatic time zone* says PARIS.
+- [ ] Connect → the watch shows Paris time, its home city is Paris and world time is right. The World tab says PARIS is sent, but the home city field still shows London. The "clock has changed" text is gone.
+- [ ] Set the phone back to London and **don't** connect. The watch's next automatic call comes one hour before the phone's usual time (11:30, 17:30, 23:30 or 05:30). The app waits for it and sets the time, also at 17:30/05:30. Afterwards the watch shows London time and calls at the normal times again.
+- [ ] Turn the phone's automatic time zone back on.
+
 ## After that
 
 1. **Pairing test without the bond**, then maybe remove `PairTest` (PLAN Phase 3).
-2. Phases 7 (widget) and 8 (time zone).
+2. Phase 7 (widget).
 
 ## Working with the user
 

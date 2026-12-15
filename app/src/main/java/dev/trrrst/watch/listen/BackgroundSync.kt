@@ -31,8 +31,12 @@ object BackgroundSync {
      *  to ring, which the app doesn't do). D (and C) always set the time: that's what
      *  the user asked for. An automatic call (or an unread reason, e.g. the read failed)
      *  in [STEPS_HOURS] reads the steps; any other sets the time. [hour] = 0–23, the
-     *  phone's local hour when the watch called. */
-    fun decide(saved: SavedWatch?, connectedAddress: String?, reason: ConnectReason, hour: Int): Decision = when {
+     *  phone's local hour when the watch called. [clocksDiffer]: the phone changed time
+     *  zone or summer time since it last set the watch; then every call sets the time
+     *  (PLAN Phase 8), because the watch shows the wrong one. */
+    fun decide(
+        saved: SavedWatch?, connectedAddress: String?, reason: ConnectReason, hour: Int, clocksDiffer: Boolean,
+    ): Decision = when {
         saved == null ->
             Decision(null, "no saved watch any more, nothing written")
         connectedAddress == null || !WatchMatcher.sameAddress(connectedAddress, saved.address) ->
@@ -41,6 +45,9 @@ object BackgroundSync {
             Decision(null, "the watch is looking for the phone (find phone), nothing written")
         reason == ConnectReason.D_BUTTON || reason == ConnectReason.C_BUTTON ->
             Decision(SyncJob.TIME, "setting the time (reason: ${reason.label})")
+        clocksDiffer ->
+            Decision(SyncJob.TIME, "setting the time, because the phone's clock has changed since the last " +
+                "time sync (reason: ${reason.label})")
         hour in STEPS_HOURS ->
             Decision(SyncJob.STEPS, "reading the steps, kept on the watch; the time is set at the next call " +
                 "(reason: ${reason.label})")

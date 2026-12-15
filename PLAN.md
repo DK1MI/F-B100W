@@ -274,6 +274,8 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 
 ## Phase 7: Home-screen widget (Jetpack Glance)
 
+**After Phase 8** (user, 2026-12-13).
+
 - [ ] Add `androidx.glance:glance-appwidget`. Check the merged manifest still has no INTERNET.
 - [ ] Shows today's steps vs goal and last-sync time. Tap opens the app.
 - [ ] Refreshed after every sync, manual or background.
@@ -281,9 +283,32 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 
 ## Phase 8: Automatic time zone
 
-- [ ] Listen for the phone's time-zone change. Apply the new home city on the next sync using the existing home-city transaction, with DST on auto.
-- [ ] `ZoneMatcher`: hand-made map from time zone to watch city, with a fallback on UTC offset. Tests for ambiguous offsets.
-- [ ] Settings toggle, off by default.
+**Next up (user, 2026-12-13), before Phase 7.** Branch `feat/auto-time-zone`, on top of `fix/save-before-confirm`. **Built 2026-12-13 (154/154 tests, no new permissions), waiting for the device test.** `[~]` = built, not yet seen on the real watch.
+
+What the code already does: every sync writes the phone's local time, so the watch's *time* is right after the next sync anywhere. The *home city* stays the saved one, so world time (an offset from home) is wrong after travelling.
+
+Part 1, automatic sync survives a clock change (always on, also matters without travelling):
+- [~] **Problem found 2026-12-13 (from the code, not seen on the watch yet):** the watch calls at 00:30/06:30/12:30/18:30 on *its own* clock, but the phone plans its 30-minute windows on the *phone's* clock. After a time-zone change the two differ and the phone waits at the wrong times (unless they differ by a multiple of 6 hours), so automatic sync stops until the user syncs from the app. The same probably happens when summer time starts on 28 March 2027, if the watch doesn't change by itself (open question in 1.2).
+- [~] Remember the UTC offset the phone had when it last set the watch's time. Plan windows for both clocks. Both, because the watch may have switched to summer time by itself.
+  - Prefs `watch`/`watchUtcOffset` (minutes), saved by `WatchRepository.writeTime()` right after the time write; forgotten when another watch is saved. Not known until the first time sync after the update; until then only the phone's clock is planned, as before.
+  - Both clocks are **always** planned, not only while they differ (change from the plan): when summer time ends, the window planned at 00:50 that night has to cover the morning after, and at 00:50 the clocks still agree. While they agree it's the same four windows.
+  - When the watch's clock changes, the alarm is set again at once and the last "done" window no longer blocks. Clocks whose difference is within 30 minutes of a multiple of 6 hours (e.g. London/India) give one merged window; if the watch gets the new time in it, the run continues for the second call (`ListenSchedule.doneUntil`).
+  - Changing a setting like 24-hour display also writes the time. It's only remembered if the watch reports a home city, because without one it ignores the time (1.2).
+- [~] While they differ, every automatic call sets the time (normally 06:30/18:30 read steps). Once the time is set, it's back to normal. Settings says so while they differ.
+
+Part 2, the home city follows the phone:
+- [~] Settings toggle, **off by default**. Nothing changes while it's off. *Automatic time zone* in Settings, prefs `homeFollowsPhone`.
+- [~] When on, each sync sends the city for the phone's time zone, with summer time on auto, through the existing home-city write. No new message types.
+- [~] No time-zone receiver: the zone is read at every sync, which also works if MIUI holds back broadcasts.
+- [~] No hand-made map either: the home-city table has an `iana` zone per city and covers all 599 zone IDs checked (JDK 17 list, 2026-12-13). Unknown zone → keep the saved city.
+- [~] The saved city is kept and used again back home, also when it's another city with the same time zone and summer-time rule.
+- [~] The World tab says which city is sent while the toggle is on. It then shows the user's own saved city, not the watch's travel one, so pressing *Save home city* abroad doesn't replace it; the watch still gets the city for the phone's zone.
+- [~] Tests: travel and return, same-zone cities, unknown zone, toggle off, summer time start/end, both-clocks windows, which job a call does.
+- Known limit: 15 zones have a different base offset in the watch's table than in the JDK list (e.g. Casablanca, Vancouver, Edmonton). Home time is still right (it's the phone's), but world time could be an hour off there.
+- The city only goes along with the time, so after moving between zones with the same clock (e.g. London to Accra in winter) it can take until the next 00:30/12:30 call.
+- Checked on an emulator with made-up data: switch, city line and planned windows follow a changed zone. The World tab needs a connection, so it wasn't seen.
+
+Device test (no travel needed, steps in HANDOFF): switch the phone to another time zone by hand, sync, check the watch's home city, time and world time; then leave it on another zone and check that the next automatic call still gets through; switch back.
 
 ---
 
