@@ -39,6 +39,10 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     var stepHistory by mutableStateOf(steps.history())
         private set
 
+    /** The watch's step goal, kept on the phone so it's known while disconnected. */
+    var stepGoal by mutableStateOf(repo.stepGoal.value)
+        private set
+
     // ---- step history backup (PLAN Phase 4). The user picks the file in Android's own
     // file picker, so no storage permission is needed.
     private val backupPrefs = app.getSharedPreferences("watch", Context.MODE_PRIVATE)
@@ -199,6 +203,10 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         listenStatus = ListenScheduler.status(getApplication())
     }
 
+    private fun learnStepGoal() {
+        profile?.let { repo.rememberStepGoal(it.stepGoal) }
+    }
+
     val homeCities: List<City> get() = repo.homeCities
     val worldCities: List<City> get() = repo.worldCities
 
@@ -226,7 +234,13 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
             repo.busy.collect { busy = it }
         }
         viewModelScope.launch {
-            repo.savedWatch.collect { savedWatch = it }
+            repo.savedWatch.collect {
+                savedWatch = it
+                learnStepGoal()   // the profile may have been read before the watch was saved
+            }
+        }
+        viewModelScope.launch {
+            repo.stepGoal.collect { stepGoal = it }
         }
         viewModelScope.launch {
             repo.pendingWatch.collect { pendingWatch = it }
@@ -361,6 +375,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 bleSettings = Protocol.BleSettings(ble.read(Protocol.OP_BLE_SETTINGS))
                     .also { learnAutoSync(it) }
                 profile = Protocol.Profile.decode(ble.read(Protocol.OP_EXERCISE))
+                learnStepGoal()
                 timerRaw = ble.read(Protocol.OP_TIMER)
                 dstState = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
                 val s0 = Protocol.DstSetting.decode(ble.read(Protocol.OP_DST_SETTING))
@@ -466,6 +481,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 val cur = Protocol.Profile.decode(ble.read(Protocol.OP_EXERCISE))
                 ble.write(cur.copy(stepGoal = goal, height = height, weight = weight).encode())
                 profile = Protocol.Profile.decode(ble.read(Protocol.OP_EXERCISE))
+                learnStepGoal()
                 report(WatchAction.PROFILE.done)
             }
         }
