@@ -2,7 +2,7 @@
 
 Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). The `HANDOFF-phase*.md` files are older background only.
 
-Last updated: 2026-12-13, evening (Phases 8 and 7 built).
+Last updated: 2026-12-15 (logs checked up to 15 Dec 06:50; Phase 8 ready to install).
 
 ## Where things stand
 
@@ -16,7 +16,7 @@ Phases 0–2 and background sync (PR #17) are merged into `master`. Seven finish
 | 4 | `feat/step-stats` (`b0e698f`) | Goal ring, step stats card (Phase 6) | 129 |
 | 5 | `fix/save-before-confirm` (`789b73f`) | Steps saved before the watch is told "received"; export/import survive turning the phone | 134 |
 | 6 | `feat/auto-time-zone` (`12f0b38`) | Automatic sync survives time-zone and summer-time changes; *Automatic time zone* setting (Phase 8) | 154 |
-| 7 | `feat/widget` (not committed yet) | Home-screen widget (Phase 7) | 165 |
+| 7 | `feat/widget` (`aedd09f`) | Home-screen widget (Phase 7) | 165 |
 
 Branches 2–4 were checked on an emulator with made-up data, and so was the export/import fix in branch 5. No INTERNET and no new permissions.
 
@@ -39,7 +39,7 @@ Branches 2–4 were checked on an emulator with made-up data, and so was the exp
 - [x] Change the goal in Settings → the ring and streak follow.
 - [x] Disconnect → the status says "Disconnected.", and the ring and goal stay.
 - [ ] Connect, walk out of range, save an alarm → a clear error, up to about 10 s later.
-- [ ] Next automatic syncs in the log: time at 00:30, steps at 06:30.
+- [x] Next automatic syncs in the log: time at 00:30, steps at 06:30. On 14 Dec: 00:30 time (1.7 s), 06:30 steps (152, kept on the watch), 12:30 time (2.8 s). 18:30 missed: the watch didn't call, Bluetooth was on and the standing request was set the whole window (probably out of range; not investigated). 15 Dec: 00:30 time (2.9 s); 06:30 missed because Bluetooth was off on the phone (recorded as `syncMisses = BLUETOOTH_OFF`; no notification, since the 24 h hadn't passed).
 
 Then the user merges in the order above, and PLAN's `[~]` items for these become `[x]`.
 
@@ -47,7 +47,7 @@ A missed window isn't a fault by itself: the user sometimes carries the watch wi
 
 ## Then: Phase 8 device test
 
-Built on 2026-12-13, not installed. **Don't ask the user to install it until the 00:30 and 06:30 syncs on 14 Dec have been checked** (last box of B). What was built and why is in PLAN Phase 8.
+Built on 2026-12-13, not installed yet. The 14 Dec 00:30 and 06:30 syncs it was waiting for passed, so it's **ready to install**. What was built and why is in PLAN Phase 8.
 
 **C. Branch 6.** No travel needed; the phone's time zone is changed by hand (Android settings → Date & time → automatic time zone off):
 - [ ] Install, then Connect once. `listen.log` says "the watch's clock is now UTC (was not known)". Settings → *Automatic time zone* is off.
