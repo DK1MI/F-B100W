@@ -41,6 +41,33 @@ class ProtocolTest {
         assertEquals(2026, rec.timestamp.get(java.util.Calendar.YEAR))
     }
 
+    /** The captured record with another date (BCD yy MM dd). */
+    private fun stepRecordDated(yy: Int, month: Int, day: Int): ByteArray =
+        hex(requireNotNull(javaClass.getResource("/step-record.hex")).readText().trim()).also {
+            it[0] = yy.toByte(); it[1] = month.toByte(); it[2] = day.toByte()
+        }
+
+    @Test
+    fun stepRecordStillDecodesAfter2026() {
+        for ((yy, year) in listOf(0x27 to 2027, 0x30 to 2030, 0x79 to 2079)) {
+            val rec = Protocol.decodeStepRecord(stepRecordDated(yy, 0x01, 0x01))
+            assertEquals(year, rec.timestamp.get(java.util.Calendar.YEAR))
+            assertEquals(0, rec.timestamp.get(java.util.Calendar.MONTH))
+            assertEquals(1, rec.timestamp.get(java.util.Calendar.DAY_OF_MONTH))
+            assertEquals(273, rec.todaySteps)
+        }
+    }
+
+    @Test
+    fun stepRecordWithoutARealDateIsRefused() {
+        val bad = listOf(
+            stepRecordDated(0x25, 0x12, 0x31), stepRecordDated(0xFF, 0xFF, 0xFF), stepRecordDated(0x2A, 0x01, 0x01),
+            stepRecordDated(0x27, 0x13, 0x01), stepRecordDated(0x27, 0x00, 0x01), stepRecordDated(0x27, 0x01, 0x32),
+            ByteArray(402), stepRecordDated(0x27, 0x01, 0x01).copyOf(100),
+        )
+        bad.forEach { assertThrows(IllegalArgumentException::class.java) { Protocol.decodeStepRecord(it) } }
+    }
+
     @Test
     fun alarmModesAndHourlySignalMatchProtocol() {
         val alarms = (0 until 5).map { Protocol.Alarm(enabled = false, hour = 0, minute = 0) }

@@ -236,10 +236,16 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 
 ## Phase 4: Keep step history safe
 
-- [ ] **CSV export/import** via the system file picker (no storage permission). Columns `date,steps,distance_m`.
-- [ ] Pure `StepCsv` with tests: round-trip, bad rows skipped and counted, Excel quirks (CRLF line endings, BOM).
-- [ ] Import merges by date, **keeping the higher step count**. Show a summary: "Imported 120 days, 8 updated, 2 rows skipped".
-- [ ] Remind the user to export now and then (e.g. "Last export: 3 weeks ago" in Settings), since CSV is now the only backup.
+**Built 2026-12-13 on `feat/step-csv` (on top of `feat/background-sync-setting`), waiting for the device test.** 108/108 tests, no INTERNET, no new permissions, nothing sent to the watch.
+
+- [~] **CSV export/import** via the system file picker (no storage permission). Columns `date,steps,distance_m`. Settings → *Step history*.
+- [~] Pure `StepCsv` with tests: round-trip, bad rows skipped and counted, spreadsheet quirks (line endings, BOM, quotes, `;`/tab). Only `yyyy-MM-dd` dates: a spreadsheet's 13/12/2026 could be read two ways, so it's skipped and counted.
+- [~] Import merges by date, **keeping the higher step count**. Summary: "Imported 120 days: 100 new, 8 updated, 12 already up to date. Skipped 2 rows that couldn't be read."
+- [~] "Last export: 3 weeks ago" in Settings, with "Time for a new one" after 30 days. No notification.
+- [~] **Storage fixes** (user-approved): `steps.json` is replaced in one step (`SafeFile`: temporary file, then move), so a killed app can't leave half a file; an unreadable file is kept as `steps-damaged-<ms>.json` and Settings says so, instead of the next sync writing over it; a sync can no longer lower a saved day (e.g. the watch reports 0 after a reset).
+- Checked on an emulator: export through the file picker, then import into a wiped app with a damaged history file. **Still to check on the Mi 8:** the existing history is complete after the update, one export, and the file opens.
+
+**Bug fixed 2026-12-13 (same branch): step reads would have failed from 1 January 2027.** `Protocol.decodeStepRecord` required the first byte to be `0x26`, but that byte is the year (BCD). It now accepts any real date from 2026 on (tested with the captured record dated 2027, 2030 and 2079) and still refuses damaged data. Reading only, nothing sent to the watch changed. Not changed: a sync from the app still tells the watch the steps were received (`commit`) before decoding, so a record the app can't decode could be lost.
 
 ## Phase 5: Clearer feedback
 

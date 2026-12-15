@@ -31,12 +31,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.trrrst.watch.WatchViewModel
 import dev.trrrst.watch.ble.BleManager
+import dev.trrrst.watch.data.StepBackup
+import dev.trrrst.watch.data.StepCsv
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.trrrst.watch.listen.ListenSchedule
 import dev.trrrst.watch.listen.PhoneSettings
 import dev.trrrst.watch.listen.PhoneSetup
 import dev.trrrst.watch.listen.SyncAlert
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -61,6 +64,8 @@ fun SettingsScreen(vm: WatchViewModel) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             AutomaticSyncSection(vm)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            StepHistorySection(vm)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("Connect to the watch to change its settings.")
         }
         return
@@ -84,6 +89,8 @@ fun SettingsScreen(vm: WatchViewModel) {
         item { YourWatchSection(vm) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { AutomaticSyncSection(vm) }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        item { StepHistorySection(vm) }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { Text("Connected watch info", style = MaterialTheme.typography.titleSmall) }
         item {
@@ -203,6 +210,40 @@ private fun YourWatchSection(vm: WatchViewModel) {
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Step history backup (PLAN Phase 4): export to and import from a CSV file. */
+@Composable
+private fun StepHistorySection(vm: WatchViewModel) {
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) vm.exportSteps(uri)
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importSteps(uri)
+    }
+    val days = vm.stepHistory.size
+    Text("Step history", style = MaterialTheme.typography.titleSmall)
+    Card {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (days == 1) "1 day saved on this phone." else "$days days saved on this phone.")
+            if (vm.historyDamaged) Warning(StepBackup.DAMAGED)
+            if (days > 0) Text(
+                StepBackup.lastExportLine(vm.exportedAt, System.currentTimeMillis(), ZoneId.systemDefault()),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { export.launch(StepCsv.fileName(LocalDate.now())) }, enabled = days > 0) { Text("Export") }
+                // Any type: file apps label CSV files in different ways.
+                OutlinedButton(onClick = { import.launch(arrayOf("*/*")) }) { Text("Import") }
+            }
+            Text(
+                "Export saves a CSV file you can open in a spreadsheet. Keep a copy somewhere other than " +
+                    "this phone. Import adds the days back, keeping the higher step count for each day.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (vm.backupMessage.isNotEmpty()) Text(vm.backupMessage, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
