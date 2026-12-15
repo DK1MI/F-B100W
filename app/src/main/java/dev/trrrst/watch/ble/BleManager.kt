@@ -449,8 +449,13 @@ class BleManager(private val context: Context) {
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
-    /** Bulk transfer via 0x23 (control) + 0x24 (data). commit=false sends ABORT (peek). */
-    suspend fun receive(cat: Int, fixedLen: Int? = null, commit: Boolean = true): ByteArray =
+    /** Bulk transfer via 0x23 (control) + 0x24 (data). [save] gets the data and must decode
+     *  and store it before returning: only then is the watch told "received", after which it
+     *  may clear its copy. If [save] throws, or with commit=false (peek), ABORT is sent and
+     *  the watch keeps the data. [save] can't use the watch. Returns null if there was no data. */
+    suspend fun <T : Any> receive(
+        cat: Int, fixedLen: Int? = null, commit: Boolean = true, save: (ByteArray) -> T,
+    ): T? =
         mutex.withLock {
             while (drspQueue.tryReceive().isSuccess) Unit
             while (convoyQueue.tryReceive().isSuccess) Unit
@@ -463,16 +468,17 @@ class BleManager(private val context: Context) {
                     val ann = withTimeout(15_000) { drspQueue.receive() }
                     Protocol.parseDrsp(ann).third
                 }
-                if (length == 0) return@withLock ByteArray(0)
+                if (length == 0) return@withLock null
                 val out = ByteArrayOutputStream(length)
                 withTimeout(30_000) {
                     while (out.size() < length) out.write(convoyQueue.receive())
                 }
-                writeChar(
-                    Protocol.CHR_DATA_REQ,
-                    Protocol.drsp(if (commit) 4 else 3, cat, fixedLen ?: 0), noRsp = false
-                )
-                out.toByteArray().copyOf(length)
+                SaveThenAnswer.run(commit, { save(out.toByteArray().copyOf(length)) }) { received ->
+                    writeChar(
+                        Protocol.CHR_DATA_REQ,
+                        Protocol.drsp(if (received) 4 else 3, cat, fixedLen ?: 0), noRsp = false
+                    )
+                }
             } finally {
                 // leave CCCDs on; cheap and harmless for the session
             }

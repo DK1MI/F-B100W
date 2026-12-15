@@ -2,44 +2,51 @@
 
 Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). The `HANDOFF-phase*.md` files are older background only.
 
-Last updated: 2026-12-13, 17:31.
+Last updated: 2026-12-13, 18:50.
 
 ## Where things stand
 
-Phases 0–2 and background sync (PR #17) are merged into `master`. Three finished branches are stacked on each other, committed and pushed, **not merged, waiting for device tests**:
+Phases 0–2 and background sync (PR #17) are merged into `master`. Five finished branches are stacked on each other, **not merged, waiting for device tests**:
 
 | Merge order | Branch | What | Tests |
 | --- | --- | --- | --- |
 | 1 | `feat/background-sync-setting` (`1db2fce`) | *Automatic sync* setting; notification only if nothing synced for 24 h | 91 |
 | 2 | `feat/step-csv` (`0c5bfe5`) | Step history export/import, storage fixes, fix for step reads failing from 1 Jan 2027 | 110 |
 | 3 | `feat/clear-messages` (`11308a6`) | Plain errors on every tab, "Last synced", sync history | 115 |
+| 4 | `feat/step-stats` (`b0e698f`) | Goal ring, step stats card (Phase 6) | 129 |
+| 5 | `fix/save-before-confirm` (`09eb4ef` + the export fix) | Steps saved before the watch is told "received"; export/import survive turning the phone | 134 |
 
-All were checked on an emulator with made-up data, and have no INTERNET and no new permissions.
+Branches 2–4 were checked on an emulator with made-up data, and so was the export/import fix in branch 5. No INTERNET and no new permissions.
 
-**The phone has the 16:48 build from 13 Dec = branch 1 only.** The user was asked to leave it until after the 18:30 automatic sync that evening.
+**The phone has the 16:48 build from 13 Dec = branch 1 only.** Its check is done, so the user can now install branch 5, which contains everything.
 
 ## Next: device tests
 
-**A. Branch 1, after 18:31 on 13 Dec** (say "check the logs", read `files/listen.log` and prefs):
-- [ ] The *Automatic sync* switch is still on after the update.
-- [ ] Settings shows "Last automatic sync: today 18:30, steps read (…)". The log should show the alarm, `reason: automatic sync`, `steps read`. If the watch skipped the call (it skips about 1 in 5, cause unknown), check after 00:31 instead (time set).
+**A. Branch 1:**
+- [x] Still switched on after the update; the 18:20 alarm survived it (came 0.1 s late).
+- [x] 18:30 on 13 Dec: `reason: automatic sync`, steps read after 1.4 s (9,679), kept on the watch.
+- [ ] Settings shows "Last automatic sync: today 18:30, steps read (9,679 that day so far)" (the user looks).
 - [ ] Optional: Bluetooth off for a day → one notification with the likely reason.
 
-**B. Then the user installs branch 3** (contains all three):
+**B. Install branch 5, then:**
 - [ ] *Step history* still goes back to at least 10 Nov 2026. If not, stop and look at `files/` for `steps-damaged-*.json`.
-- [ ] Export, and the file opens.
-- [ ] Connect, save an alarm → "Alarms saved." at the bottom of the Alarms tab.
-- [ ] Disconnect → the status says "Disconnected." (it used to keep saying "connected").
+- [ ] Export, and the file opens. Export again, turning the phone before Save → "Exported … days."
+- [ ] Connect → the sync finishes, today's steps show, and the ring has the same goal as *Settings → Profile & goal*.
+- [ ] *Download* → no error, the count doesn't drop.
+- [ ] Save an alarm → "Alarms saved." at the bottom of the Alarms tab.
+- [ ] Change the goal in Settings → the ring and streak follow.
+- [ ] Disconnect → the status says "Disconnected.", and the ring and goal stay.
 - [ ] Connect, walk out of range, save an alarm → a clear error, up to about 10 s later.
+- [ ] Next automatic syncs in the log: time at 00:30, steps at 06:30.
 
 Then the user merges in the order above, and PLAN's `[~]` items for these become `[x]`.
 
+A missed window isn't a fault by itself: the user sometimes carries the watch without the phone, or the reverse. Ask before investigating.
+
 ## After that
 
-1. **Phase 6: step stats** (weekly/monthly totals, streaks, best day/week, goal ring). Offered, **not planned in detail or approved yet**: give a short plan first.
-2. **Save steps before confirming** (found 2026-12-13, not approved yet): a sync from the app sends `commit` ("received") in `BleManager.receive` before the data is decoded and saved, so an unreadable record could be lost. Safer: decode and save first, then commit. It changes when the app answers the watch, so it needs its own branch and a test on the real watch.
-3. **Pairing test without the bond**, then maybe remove `PairTest` (PLAN Phase 3).
-4. Phases 7 (widget) and 8 (time zone).
+1. **Pairing test without the bond**, then maybe remove `PairTest` (PLAN Phase 3).
+2. Phases 7 (widget) and 8 (time zone).
 
 ## Working with the user
 

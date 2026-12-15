@@ -406,9 +406,10 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun fetchSteps(peek: Boolean = false) {
         viewModelScope.launch {
             op(WatchAction.STEPS) {
-                val raw = ble.receive(Protocol.CAT_EXERCISE, commit = !peek)
-                val rec = if (raw.isEmpty()) null else Protocol.decodeStepRecord(raw)
-                rec?.let { steps.ingest(it) }   // screen reloads via steps.changes
+                val rec = ble.receive(Protocol.CAT_EXERCISE, commit = !peek) { raw ->
+                    // The screen reloads via steps.changes.
+                    Protocol.decodeStepRecord(raw).also { steps.ingest(it) }
+                }
                 val result = SyncResult(true, steps = rec?.todaySteps, job = SyncJob.STEPS)
                 record(result)
                 report(if (rec != null && !peek) WatchAction.STEPS.done else SyncMessages.done(result))

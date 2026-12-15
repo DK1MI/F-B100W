@@ -268,6 +268,10 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 - [~] UI: goal ring around the steps on the Watch tab + *Step stats* card. The goal is cached in prefs `watch`/`stepGoal` (`WatchRepository.rememberStepGoal`, saved watch only) when the app loads or saves the profile, for offline and widget use. Background syncs don't read it, so a goal changed on the watch shows after the next connect from the app.
 - Checked on an emulator with made-up data, with and without a goal. **Still to check on the Mi 8:** connect once, the ring shows the watch's goal and still does after Disconnect; change the goal in Settings and the ring and streak follow; the totals match the history list.
 
+**Fix built 2026-12-13 on `fix/save-before-confirm` (on top of `feat/step-stats`), waiting for the device test:** a sync from the app told the watch "received" (`commit`) before the steps were decoded and saved, so unreadable data or a failed save could lose them. `BleManager.receive` now takes the saving code and answers afterwards (`SaveThenAnswer`, pure, tested): saved → "received"; failed → "cancel", so the watch keeps them. Same messages, only later. Automatic syncs always cancel, as before. 134/134 tests. **Still to check on the Mi 8:** one sync by connecting, one *Download*, one automatic step sync.
+
+**Bug fixed 2026-12-13 (same branch): an export could be an empty file, with no message.** Turning the phone while the file picker was open recreated the screen on the Watch tab, so the picked file never reached the app. The export and import launchers are now in `AppScaffold` (always on screen), and the open tab is remembered. Reproduced on an emulator before the fix (0 bytes); export and import now work with and without turning. **Still to check on the Mi 8:** Export, turn the phone, Save, "Exported … days."
+
 ## Phase 7: Home-screen widget (Jetpack Glance)
 
 - [ ] Add `androidx.glance:glance-appwidget`. Check the merged manifest still has no INTERNET.

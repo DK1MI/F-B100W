@@ -285,8 +285,7 @@ class WatchRepository(
                     }
                 }
                 if (!job.steps) return@exclusive SyncResult(timeError == null, error = timeError)
-                val raw = ble.receive(Protocol.CAT_EXERCISE, commit = !background)
-                val todaySteps = if (raw.isEmpty()) null else {
+                val todaySteps = ble.receive(Protocol.CAT_EXERCISE, commit = !background) { raw ->
                     val rec = Protocol.decodeStepRecord(raw)
                     steps.ingest(rec)
                     rec.todaySteps
