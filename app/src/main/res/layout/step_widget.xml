@@ -59,17 +59,13 @@
         </FrameLayout>
 
         <TextView
-            android:id="@+id/widget_day"
+            android:id="@+id/widget_period"
             style="@style/WidgetLine"
-            android:paddingTop="4dp"
+            android:paddingTop="4dp" />
+
+        <TextView
+            android:id="@+id/widget_streak"
+            style="@style/WidgetLine"
             android:textColor="@color/widget_text" />
-
-        <TextView
-            android:id="@+id/widget_read"
-            style="@style/WidgetLine" />
-
-        <TextView
-            android:id="@+id/widget_synced"
-            style="@style/WidgetLine" />
     </LinearLayout>
 </FrameLayout>

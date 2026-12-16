@@ -19,7 +19,6 @@ import dev.trrrst.watch.MainActivity
 import dev.trrrst.watch.R
 import dev.trrrst.watch.TrrrstApp
 import dev.trrrst.watch.ui.AccentColors
-import java.time.ZoneId
 
 /** The home-screen widget (PLAN Phase 7). Only reads what the app has saved; it never
  *  touches Bluetooth. Built on Android's own widget classes, not Jetpack Glance, which
@@ -42,7 +41,7 @@ class StepWidget : AppWidgetProvider() {
                 if (ids.isEmpty()) return
                 val goal = app.getSharedPreferences("watch", Context.MODE_PRIVATE).getInt("stepGoal", 0)
                 val content = WidgetContent.of(
-                    app.steps.last, goal.takeIf { it > 0 }, app.syncLog.records.value, ZoneId.systemDefault())
+                    app.steps.history(), app.steps.last?.watchTime.orEmpty(), goal.takeIf { it > 0 })
                 ids.forEach { manager.updateAppWidget(it, views(app, content, manager.getAppWidgetOptions(it))) }
             } catch (e: Exception) {
                 android.util.Log.e("Trrrst", "widget update failed", e)
@@ -68,19 +67,19 @@ class StepWidget : AppWidgetProvider() {
                     else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
                 options.getInt(if (upright) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
                     else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
-                lines = listOf(c.day, c.read, c.synced).count { it.isNotEmpty() },
-                chars = c.steps.length, fontScale = app.resources.configuration.fontScale,
+                lines = listOf(c.period, c.streak).count { it.isNotEmpty() },
+                chars = c.average.length, fontScale = app.resources.configuration.fontScale,
+                unitChars = c.unit.length,
             )
             v.setImageViewBitmap(R.id.widget_ring, ring(app, size.ring, c.progress, accent))
-            v.setTextViewText(R.id.widget_steps, c.steps)
+            v.setTextViewText(R.id.widget_steps, c.average)
             v.setTextColor(R.id.widget_steps, accent)
             // dp, not sp: these have to fit inside the ring.
             v.setTextViewTextSize(R.id.widget_steps, TypedValue.COMPLEX_UNIT_DIP, size.stepsText)
-            v.setTextViewText(R.id.widget_goal, c.goal)
+            v.setTextViewText(R.id.widget_goal, c.unit)
             v.setTextViewTextSize(R.id.widget_goal, TypedValue.COMPLEX_UNIT_DIP, size.goalText)
-            line(v, R.id.widget_day, c.day)
-            line(v, R.id.widget_read, c.read)
-            line(v, R.id.widget_synced, c.synced)
+            line(v, R.id.widget_period, c.period)
+            line(v, R.id.widget_streak, c.streak)
             return v
         }
 

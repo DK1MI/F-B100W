@@ -16,7 +16,7 @@ Phases 0–2 and background sync (PR #17) are merged into `master`. Seven finish
 | 4 | `feat/step-stats` (`b0e698f`) | Goal ring, step stats card (Phase 6) | 129 |
 | 5 | `fix/save-before-confirm` (`789b73f`) | Steps saved before the watch is told "received"; export/import survive turning the phone | 134 |
 | 6 | `feat/auto-time-zone` (`12f0b38`) | Automatic sync survives time-zone and summer-time changes; *Automatic time zone* setting (Phase 8) | 154 |
-| 7 | `feat/widget` (`aedd09f`) | Home-screen widget (Phase 7) | 165 |
+| 7 | `feat/widget` (`aedd09f`) | Home-screen widget (Phase 7): 7-day average, goal ring, streak | 172 |
 
 Branches 2–4 were checked on an emulator with made-up data, and so was the export/import fix in branch 5. No INTERNET and no new permissions.
 
@@ -61,11 +61,11 @@ Built on 2026-12-13, installed 15 Dec 12:02. What was built and why is in PLAN P
 Seen in the log, for the cleanup: the window's first line names the sync in the watch's clock ("the watch's sync at 12:30" while listening 13:20–13:50 London), and log times follow whatever zone the phone was in when each line was written (Paris and Azores lines look out of order). Neither breaks anything.
 
 **D. Branch 7 (widget).** Install it after C is done, so a problem can be traced to one change:
-- [ ] Hold an empty spot on the home screen → Widgets → *TRRRST steps* (2 x 2). It shows the same steps and goal as the app.
-- [ ] Tap it → the app opens. Connect → the widget changes after the sync.
-- [ ] Change the goal and the accent colour in Settings → the widget follows.
-- [ ] With the app closed: after 12:30 it shows "Synced 12:30", after 18:30 a new count and "Steps at 18:30".
-- [ ] Next morning before 06:30 it still shows yesterday's date with yesterday's count.
+- [x] First version (today's count, 15 Dec): added and looked good, but the user found today's count not useful, since it's only read twice a day. Changed the same evening (below).
+- [ ] Reinstall. The widget now shows the **7-day average** ("8,940 / daily average") with the ring against the goal, "8–14 Dec" and "3 day streak" (or the last finished day's count, e.g. "Mon 14 Dec: 152", when there's no streak). Compare with the step history in the app.
+- [ ] Tap it → the app opens.
+- [ ] Change the goal and the accent colour in Settings → the ring and streak follow.
+- [ ] The next morning after 06:30 the period moves on a day ("9–15 Dec"). During the day nothing changes, not even after a Connect: today isn't finished.
 - [ ] Restart the phone → the widget is still filled in.
 
 ## After that

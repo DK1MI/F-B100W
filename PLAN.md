@@ -274,26 +274,28 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 
 ## Phase 7: Home-screen widget
 
-**Built 2026-12-13 on `feat/widget` (on top of `feat/auto-time-zone`), waiting for the device test.** 165/165 tests, no new permissions or dependencies. `[~]` = built, not yet seen on the Mi 8.
+**Built 2026-12-13 on `feat/widget` (on top of `feat/auto-time-zone`), changed to finished days on 2026-12-15, waiting for the device test.** 172/172 tests, no new permissions or dependencies. `[~]` = built, not yet seen on the Mi 8.
 
 **Approved change: Android's built-in widgets (`AppWidgetProvider` + `RemoteViews`) instead of Jetpack Glance.** Checked 2026-12-13 in the published libraries: Glance 1.1.1 and 1.2.0 both need WorkManager 2.7.1, whose manifest asks for `ACCESS_NETWORK_STATE`, which our hard rule forbids and our build check rejects. It could be stripped, but Glance also brings WorkManager's database (Room), DataStore and about a dozen background services and receivers. This widget is one picture and a few lines of text, so the built-in way needs no new dependency and no new permission.
 
 What it shows (2 x 2 cells, can be resized):
-- [~] The goal ring in the app's accent colour, with the step count inside and "of 10,000" under it. The ring is drawn as a picture, the texts are real text (readable by TalkBack). No goal known: the count without a ring.
-- [~] **The day the count belongs to**, as "Sun 13 Dec", not "today". After midnight the last count is still yesterday's, and a "today" that nothing refreshes would be wrong. This way it's right without any extra alarm.
-- [~] **When the steps were read, and the last sync if that was later**: "Steps at 06:30", "Synced 12:30". They differ because the 00:30 and 12:30 calls only set the time; "Synced 12:30" alone would make a 06:30 count look newer than it is. With the date when it's not the same day as the count.
+- [x] First version (today's count, "of 10,000", the day and when the steps were read) seen on the Mi 8 on 2026-12-15. **Changed the same day (user):** today's count isn't useful when it's only read at about 06:30 and 18:30. Now only **finished days**: a read on one day brings in the final totals of the days before it, so these stay right until the next read without any alarm.
+- [~] **7-day average** inside the ring in the app's accent colour, "daily average" under it (added after the first look: "a day" didn't say it was an average): steps a day over the last 7 finished days that have steps saved (missing days are left out, not counted as 0). The ring is that average against the goal. The ring is a picture, the texts are real text (readable by TalkBack). No goal known: no ring.
+- [~] **Which days**: "8–14 Dec", or "28 Nov–4 Dec" over two months (user's choice after "7 days to Mon 14 Dec" was confusing). Always the 7 days, even when some have no steps saved. Dates, never "today" or "yesterday": nothing redraws the widget at midnight.
+- [~] **Goal streak** of finished days: "3 day streak". A missing day breaks it. Without a streak or a goal: the last finished day's count, "Mon 14 Dec: 152".
+- [~] Only today so far: "–" and "Needs one full day". Lines are one line of at most 20 letters (dates in `Locale.US`, since `Locale.UK` writes "Sept").
 - [~] Nothing saved yet: "Open the app and connect your watch".
 - [~] Tap opens the app. No sync button: the phone can't call the watch, the user has to hold C first.
 
 When it refreshes:
-- [~] After every saved step read and every recorded sync (manual or automatic), a step import, and a new goal or accent colour. After a phone restart or app update Android asks for it by itself.
+- [~] After every saved step read, a step import, and a new goal or accent colour. After a phone restart or app update Android asks for it by itself.
 - [~] No timer (`updatePeriodMillis = 0`), so no extra battery use.
 
 How:
-- [~] `widget/WidgetContent` (pure, tested): steps, goal, snapshot and sync log in, texts and ring progress out. Reuses `StepStatsText`.
-- [~] `widget/StepWidget` (the `AppWidgetProvider`), which only reads `StepStore`, `SyncLogStore` and the remembered goal. It never touches Bluetooth.
-- [~] One app-scoped place that follows `steps.changes`, `syncLog.records` and `stepGoal`, so background syncs refresh it with the screen closed.
-- [~] Tests: no data, no goal, over the goal, count from yesterday, steps older than the last sync, last sync failed (shows the last one that worked), imported history (no read time).
+- [~] `widget/WidgetContent` (pure, tested): step history, last read time and goal in, texts and ring progress out. Reuses `StepStatsText`.
+- [~] `widget/StepWidget` (the `AppWidgetProvider`), which only reads `StepStore` and the remembered goal. It never touches Bluetooth.
+- [~] One app-scoped place that follows `steps.changes` and `stepGoal`, so background syncs refresh it with the screen closed.
+- [~] Tests: no data, only today so far, today and older days left out, missing days, streaks (and a missing day breaking one), no streak, no goal, over the goal, month and year boundaries, imported history (no read time), September, line length, never "today".
 - [~] Merged manifest: no new permissions. Emulator: add, resize, made-up data, restart.
 - Checked on an emulator with made-up data: empty, normal, over the goal, another accent colour, large font, wider, after an app update and a restart, tap opens the app. **Not seen:** a refresh after a real sync, which needs the watch.
 - The sizes come from `WidgetSize` (pure, tested): the ring fits the space the launcher reports, the count always fits inside the ring.

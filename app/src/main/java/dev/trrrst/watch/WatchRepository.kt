@@ -176,7 +176,7 @@ class WatchRepository(
     init {
         // Keep the home-screen widget up to date, also after syncs with the screen closed.
         scope.launch {
-            combine(steps.changes, syncLog.records, _stepGoal) { _, _, _ -> }.collect { StepWidget.update(app) }
+            combine(steps.changes, _stepGoal) { _, _ -> }.collect { StepWidget.update(app) }
         }
     }
 
