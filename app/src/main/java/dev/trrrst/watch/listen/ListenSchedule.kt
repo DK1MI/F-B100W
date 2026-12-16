@@ -6,7 +6,7 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-/** When the background listening test (PLAN Phase 3, step 1) runs. Pure, unit-tested.
+/** When automatic sync (PLAN Phase 3) listens for the watch. Pure, unit-tested.
  *
  *  Casio's manual (module 3589, "Auto Time Correction") says the watch connects to the
  *  phone four times a day at around [MANUAL_TIMES]; with auto time sync on, the user's

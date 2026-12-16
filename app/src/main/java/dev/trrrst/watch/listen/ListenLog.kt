@@ -2,22 +2,25 @@ package dev.trrrst.watch.listen
 
 import android.content.Context
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The listening test's own log, `filesDir/listen.log` (app-private, read with
+/** Automatic sync's own log, `filesDir/listen.log` (app-private, read with
  *  `run-as dev.trrrst.watch cat files/listen.log`). Logcat doesn't reach back a whole
- *  night, so the test writes here too. Every line also goes to logcat (`TrrrstListen`). */
+ *  night, so it's written here too. Every line also goes to logcat (`TrrrstListen`).
+ *
+ *  Each time has its UTC offset ("2026-12-15 13:30:31.459 +00:00"), so lines written
+ *  after a time-zone change don't look out of order (seen 2026-12-15). */
 class ListenLog(context: Context) {
     private val file = File(context.applicationContext.filesDir, "listen.log")
-    private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS xxx", Locale.US)
 
     @Synchronized
     fun add(message: String) {
         android.util.Log.d("TrrrstListen", message)
         try {
-            file.appendText("${stamp.format(Date())}  $message\n")
+            file.appendText("${ZonedDateTime.now().format(stamp)}  $message\n")
             if (file.length() > MAX_BYTES) file.writeText(LogTrim.trim(file.readText(), KEEP_CHARS))
         } catch (e: Exception) {
             android.util.Log.w("TrrrstListen", "couldn't write listen.log", e)

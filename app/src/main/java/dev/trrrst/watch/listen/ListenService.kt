@@ -74,7 +74,9 @@ class ListenService : Service() {
         val plannedStart = intent?.getLongExtra(ListenScheduler.EXTRA_START, now) ?: now
         val syncAt = intent?.getLongExtra(ListenScheduler.EXTRA_SYNC_AT, now + 120_000) ?: (now + 120_000)
         val end = intent?.getLongExtra(ListenScheduler.EXTRA_END, syncAt + 1_200_000) ?: (syncAt + 1_200_000)
-        val label = intent?.getStringExtra(ListenScheduler.EXTRA_LABEL) ?: "the watch's sync"
+        // Daily windows carry no label: name the call in the phone's clock as it is now.
+        val label = intent?.getStringExtra(ListenScheduler.EXTRA_LABEL)?.takeIf { it.isNotBlank() }
+            ?: "the watch's sync at ${ListenScheduler.fmtTime(syncAt)}"
         val scheduled = intent?.getBooleanExtra(ListenScheduler.EXTRA_SCHEDULED, false) ?: false
         // Keep the CPU awake for the window only, or timers stall while the screen is off.
         wakeLock = getSystemService(PowerManager::class.java)
@@ -91,8 +93,8 @@ class ListenService : Service() {
                 stopped = true
                 throw e
             } catch (e: Exception) {
-                android.util.Log.e("TrrrstListen", "listening test failed", e)
-                log.add("listening test failed: $e")
+                android.util.Log.e("TrrrstListen", "automatic sync failed", e)
+                log.add("automatic sync failed: $e")
             } finally {
                 finished = true
                 if (scheduled && !stopped && !run.synced) SyncAlerts.missed(this@ListenService, run.miss)
@@ -184,7 +186,7 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
         val saved = repo.savedWatch.value
         var bluetoothOffAtCall = false
         miss = SyncAlert.missWithoutCall(plannedStart, now, syncAt, bluetoothWasOff = false)
-        log.add("=== listening test: $label, listening until ${ListenScheduler.fmt(end)}")
+        log.add("=== listening: $label, until ${ListenScheduler.fmt(end)}")
         log.add("alarm planned for ${clock(plannedStart)}, came %.1f s late".format((now - plannedStart) / 1000.0))
         log.add(phoneState())
         log.add("saved watch: ${saved?.address ?: "none"}; " +
@@ -234,7 +236,7 @@ private class ListenRun(private val ctx: Context, private val log: ListenLog) {
             standing.cancel()
             stateLog.cancel()
             log.add("--- summary: $probeResult")
-            log.add("=== listening test over")
+            log.add("=== listening over")
         }
     }
 

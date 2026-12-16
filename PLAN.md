@@ -111,7 +111,7 @@ Steps:
 
 ## Phase 1: Groundwork (no visible features)
 
-Brief, pitfalls and test steps: [HANDOFF-phase1.md](HANDOFF-phase1.md). Suggested order: 1.3 → 1.1 → 1.2 → 1.4.
+Brief, pitfalls and test steps were in `HANDOFF-phase1.md` (removed 2026-12-16; in git history). Suggested order: 1.3 → 1.1 → 1.2 → 1.4.
 
 **Phase 1 done (2026-11-17).** All four items confirmed on the Mi 8.
 
@@ -139,7 +139,7 @@ Brief, pitfalls and test steps: [HANDOFF-phase1.md](HANDOFF-phase1.md). Suggeste
 
 ## Phase 2: Remember your watch
 
-Brief, pitfalls and test steps: [HANDOFF-phase2.md](HANDOFF-phase2.md). Known: the BLE address equals the MAC the watch reports in `OP_BLE_FEATURES`. It stays the same across reconnects but changes after a watch reset.
+Brief, pitfalls and test steps were in `HANDOFF-phase2.md` (removed 2026-12-16; in git history). Known: the BLE address equals the MAC the watch reports in `OP_BLE_FEATURES`. It stays the same across reconnects but changes after a watch reset.
 
 Branch `feat/remember-watch`, merged in PR #9 (2026-11-17). 37/37 tests, no INTERNET.
 
@@ -157,7 +157,7 @@ Branch `feat/remember-watch`, merged in PR #9 (2026-11-17). 37/37 tests, no INTE
 
 ## Phase 3: Automatic background sync
 
-Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Background sync must only sync the **saved** watch and never ask (no user to answer).
+Brief, pitfalls and test steps were in `HANDOFF-phase3.md` (removed 2026-12-16; in git history). Background sync must only sync the **saved** watch and never ask (no user to answer).
 
 - [ ] `SyncService` foreground service (type `connectedDevice`) with a quiet notification channel.
 - [ ] Permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`. **No INTERNET.**

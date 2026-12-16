@@ -44,7 +44,7 @@ class WatchRepository(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val operationMutex = Mutex()
-    /** True while the listening test owns the connection (PLAN Phase 3, step 1). The
+    /** True while automatic sync (`ListenService`) owns the connection (PLAN Phase 3). The
      *  screen then leaves it alone instead of loading the watch state. */
     @Volatile var testOwnsConnection = false
 

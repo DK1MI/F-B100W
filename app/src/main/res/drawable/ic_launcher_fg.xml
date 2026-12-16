@@ -5,7 +5,8 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Original TRRRST mark: a quiet watch silhouette with a digital T. -->
+    <!-- Blunt Watch mark (2026-12-16): a quiet watch silhouette with a digital B.
+         Was a T for TRRRST. -->
     <path
         android:fillColor="#416D63"
         android:pathData="M43,17 L65,17 L67,31 L41,31 Z M41,77 L67,77 L65,91 L43,91 Z" />
@@ -21,8 +22,10 @@
         android:fillColor="#9EE8D8"
         android:pathData="M79,45 L82,45 Q84,45 84,47 L84,59 Q84,61 82,61 L79,61 Z" />
 
-    <!-- Seven-segment inspired T, deliberately reduced to two shapes. -->
+    <!-- Blocky digital B: one shape with two counters, chamfered corners, the lower
+         bowl a little wider than the upper. -->
     <path
         android:fillColor="#9EE8D8"
-        android:pathData="M42,42 L66,42 L66,48 L42,48 Z M51,48 L57,48 L57,67 L51,67 Z" />
+        android:fillType="evenOdd"
+        android:pathData="M41,40 L59,40 L65,46 L65,50 L62,53.5 L67,58 L67,62 L61,68 L41,68 Z M47,46 L57,46 L59,48 L59,49 L57,51 L47,51 Z M47,57 L59,57 L61,59 L61,61 L59,62 L47,62 Z" />
 </vector>

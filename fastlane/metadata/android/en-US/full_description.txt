@@ -1,4 +1,4 @@
-TRRRST Watch is a minimal, offline companion for the Casio F-B100W (module 3589).
+Blunt Watch is a minimal, offline companion for the Casio F-B100W (module 3589).
 
 Synchronize time, download steps and distance, configure alarms and the hourly time signal, manage home and world-time cities, and change watch settings such as display format, key sounds, power saving, backlight, connection time, profile, and timer.
 

@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 if (permitted) AppScaffold(vm)
                 else Box(Modifier.fillMaxSize()) {
                     Text(
-                        "TRRRST Watch needs Bluetooth permission",
+                        "Blunt Watch needs Bluetooth permission",
                         modifier = Modifier.fillMaxSize().wrapContentSize()
                     )
                 }
@@ -92,7 +92,7 @@ fun AppScaffold(vm: WatchViewModel) {
         topBar = {
             Column {
                 CenterAlignedTopAppBar(title = {
-                    Text("TRRRST WATCH", style = MaterialTheme.typography.titleMedium)
+                    Text("BLUNT WATCH", style = MaterialTheme.typography.titleMedium)
                 })
                 if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

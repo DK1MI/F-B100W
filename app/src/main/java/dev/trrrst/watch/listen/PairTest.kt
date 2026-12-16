@@ -34,6 +34,11 @@ object PairTest {
         else -> "unknown"
     }
 
+    /** The phone's pairing state with [dev]; null if Android refuses to say (no Bluetooth
+     *  permission, which can't happen while connected, but the check costs nothing). */
+    private fun bondState(dev: BluetoothDevice): Int? =
+        try { dev.bondState } catch (e: SecurityException) { null }
+
     /** Pair with the connected watch. Returns a plain-English result for the screen. */
     suspend fun run(ctx: Context): String {
         val app = ctx.applicationContext as TrrrstApp
@@ -46,9 +51,9 @@ object PairTest {
         if (saved == null || !WatchMatcher.sameAddress(saved.address, dev.address))
             return "This isn't your saved watch. Connect to your own watch first."
         return repo.exclusive {
-            log.add("=== pairing test with ${dev.address}; paired before: ${bondName(dev.bondState)}")
+            log.add("=== pairing test with ${dev.address}; paired before: ${bondName(bondState(dev))}")
             readInfo(ble, log, "before")
-            if (dev.bondState == BluetoothDevice.BOND_BONDED) {
+            if (bondState(dev) == BluetoothDevice.BOND_BONDED) {
                 log.add("already paired; nothing to do")
                 return@exclusive "This phone is already paired with the watch."
             }
