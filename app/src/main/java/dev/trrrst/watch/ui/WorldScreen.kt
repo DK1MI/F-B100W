@@ -68,7 +68,7 @@ fun WorldScreen(vm: WatchViewModel) {
     var home by remember { mutableStateOf(watchHome ?: vm.savedHomeCity() ?: vm.homeToSend()?.city) }
     var world by remember { mutableStateOf(vm.worldCities.find { it.no == st.worldCity }) }
     var dstMode by remember(st) {
-        mutableStateOf(
+        mutableIntStateOf(
             if (watchHome == null) vm.savedDstMode()
             else if (st.homeAuto) 0 else if (st.homeDstOn) 1 else 2
         )

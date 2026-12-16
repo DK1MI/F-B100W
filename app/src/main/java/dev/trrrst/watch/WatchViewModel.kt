@@ -5,6 +5,8 @@ import android.content.Context
 import android.media.RingtoneManager
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -32,7 +34,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as TrrrstApp).repository
     val ble: BleManager = repo.ble
     val steps: StepStore = repo.steps
-    var accentIndex by mutableStateOf(preferences.getInt("accentIndex", 0))
+    var accentIndex by mutableIntStateOf(preferences.getInt("accentIndex", 0))
         private set
     var stepsSnapshot by mutableStateOf(steps.last)
         private set
@@ -47,7 +49,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     // file picker, so no storage permission is needed.
     private val backupPrefs = app.getSharedPreferences("watch", Context.MODE_PRIVATE)
     /** When the history was last exported (ms), 0 = never. */
-    var exportedAt by mutableStateOf(backupPrefs.getLong("stepsExportedAt", 0L))
+    var exportedAt by mutableLongStateOf(backupPrefs.getLong("stepsExportedAt", 0L))
         private set
     /** The history file was found damaged and no import has happened since. */
     var historyDamaged by mutableStateOf((steps.damagedAt() ?: 0L) > backupPrefs.getLong("stepsImportedAt", 0L))
@@ -117,8 +119,8 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     // watch state
     var mac by mutableStateOf("")
     var version by mutableStateOf("")
-    var battery by mutableStateOf(-1)
-    var temperature by mutableStateOf(0)
+    var battery by mutableIntStateOf(-1)
+    var temperature by mutableIntStateOf(0)
     var findPhoneRinging by mutableStateOf(false)
 
     /** The remembered watch (Settings), and a different watch waiting for the user's answer. */
@@ -320,7 +322,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
             soundOn = on
             preferences.edit().putBoolean("finderSoundEnabled", on).apply()
         }
-    var finderSoundType by mutableStateOf(
+    var finderSoundType by mutableIntStateOf(
         preferences.getInt("finderSoundType", android.media.RingtoneManager.TYPE_ALARM))
         private set
 

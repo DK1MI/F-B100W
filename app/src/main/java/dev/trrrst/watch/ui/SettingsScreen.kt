@@ -76,14 +76,14 @@ fun SettingsScreen(vm: WatchViewModel, onExport: () -> Unit, onImport: () -> Uni
     }
 
 
-    var period by remember(bs) { mutableStateOf(bs.connectingPeriod) }
+    var period by remember(bs) { mutableIntStateOf(bs.connectingPeriod) }
     var autoOn by remember(bs) { mutableStateOf(bs.autoSyncEnabled) }
     var goal by remember(prof) { mutableStateOf(prof.stepGoal.toString()) }
     var height by remember(prof) { mutableStateOf(prof.height.toString()) }
     var weight by remember(prof) { mutableStateOf(prof.weight.toString()) }
-    var th by remember(timer) { mutableStateOf(timer[1].toInt()) }
-    var tm by remember(timer) { mutableStateOf(timer[2].toInt()) }
-    var ts by remember(timer) { mutableStateOf(timer[3].toInt()) }
+    var th by remember(timer) { mutableIntStateOf(timer[1].toInt()) }
+    var tm by remember(timer) { mutableIntStateOf(timer[2].toInt()) }
+    var ts by remember(timer) { mutableIntStateOf(timer[3].toInt()) }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -510,10 +510,10 @@ private fun ChoiceRow(label: String, options: List<String>, selected: Int, onSel
 }
 
 @Composable
-private fun NumField(label: String, value: String, mod: Modifier, onChange: (String) -> Unit) {
+private fun NumField(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value, onValueChange = { onChange(it.filter(Char::isDigit).take(6)) },
-        label = { Text(label) }, modifier = mod,
+        label = { Text(label) }, modifier = modifier,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true
     )
