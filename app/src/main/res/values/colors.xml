@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#0B0E0D</color>
+    <!-- Home-screen widget: the app's card and text colours (ui/Theme.kt). -->
+    <color name="widget_background">#161B19</color>
+    <color name="widget_text">#E3E8E6</color>
+    <color name="widget_text_muted">#9BA5A1</color>
 </resources>

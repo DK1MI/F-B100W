@@ -14,7 +14,7 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done (tested on t
 | Upstream | Personal use only. No PRs to `taxmeifyoucan/trrrst-watch`. |
 | CSV import conflict | When a day exists in both, **keep the higher step count** (and its distance). |
 | Background sync default | **Off** until proven on the Mi 8. User turns it on in Settings. |
-| Widget tech | **Jetpack Glance** (supports Android 6+, so it works on the Mi 8 on Android 10). |
+| Widget tech | **Android's built-in widgets** (user, 2026-12-13). Jetpack Glance was the first choice, but it brings WorkManager and with it `ACCESS_NETWORK_STATE`. |
 | Health Connect | **Dropped.** No other fitness app needs the steps. CSV export/import only. |
 | Bonding / pairing | **Don't rely on it.** Remember the watch by address + name. Revisit only once connecting works. |
 | Official-app captures | **Not possible** (the Casio app isn't compatible with the Mi 8). Auto-sync behaviour is worked out by experiment. |
@@ -272,14 +272,37 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 
 **Bug fixed 2026-12-13 (same branch): an export could be an empty file, with no message.** Turning the phone while the file picker was open recreated the screen on the Watch tab, so the picked file never reached the app. The export and import launchers are now in `AppScaffold` (always on screen), and the open tab is remembered. Reproduced on an emulator before the fix (0 bytes); export and import now work with and without turning. **Still to check on the Mi 8:** Export, turn the phone, Save, "Exported … days."
 
-## Phase 7: Home-screen widget (Jetpack Glance)
+## Phase 7: Home-screen widget
 
-**After Phase 8** (user, 2026-12-13).
+**Built 2026-12-13 on `feat/widget` (on top of `feat/auto-time-zone`), changed to finished days on 2026-12-15, waiting for the device test.** 172/172 tests, no new permissions or dependencies. `[~]` = built, not yet seen on the Mi 8.
 
-- [ ] Add `androidx.glance:glance-appwidget`. Check the merged manifest still has no INTERNET.
-- [ ] Shows today's steps vs goal and last-sync time. Tap opens the app.
-- [ ] Refreshed after every sync, manual or background.
-- [ ] Check on the Mi 8 launcher. MIUI sometimes limits widget updates.
+**Approved change: Android's built-in widgets (`AppWidgetProvider` + `RemoteViews`) instead of Jetpack Glance.** Checked 2026-12-13 in the published libraries: Glance 1.1.1 and 1.2.0 both need WorkManager 2.7.1, whose manifest asks for `ACCESS_NETWORK_STATE`, which our hard rule forbids and our build check rejects. It could be stripped, but Glance also brings WorkManager's database (Room), DataStore and about a dozen background services and receivers. This widget is one picture and a few lines of text, so the built-in way needs no new dependency and no new permission.
+
+What it shows (2 x 2 cells, can be resized):
+- [x] First version (today's count, "of 10,000", the day and when the steps were read) seen on the Mi 8 on 2026-12-15. **Changed the same day (user):** today's count isn't useful when it's only read at about 06:30 and 18:30. Now only **finished days**: a read on one day brings in the final totals of the days before it, so these stay right until the next read without any alarm.
+- [~] **7-day average** inside the ring in the app's accent colour, "daily average" under it (added after the first look: "a day" didn't say it was an average): steps a day over the last 7 finished days that have steps saved (missing days are left out, not counted as 0). The ring is that average against the goal. The ring is a picture, the texts are real text (readable by TalkBack). No goal known: no ring.
+- [~] **Which days**: "8–14 Dec", or "28 Nov–4 Dec" over two months (user's choice after "7 days to Mon 14 Dec" was confusing). Always the 7 days, even when some have no steps saved. Dates, never "today" or "yesterday": nothing redraws the widget at midnight.
+- [~] **Goal streak** of finished days: "3 day streak". A missing day breaks it. Without a streak or a goal: the last finished day's count, "Mon 14 Dec: 152".
+- [~] Only today so far: "–" and "Needs one full day". Lines are one line of at most 20 letters (dates in `Locale.US`, since `Locale.UK` writes "Sept").
+- [~] Nothing saved yet: "Open the app and connect your watch".
+- [~] Tap opens the app. No sync button: the phone can't call the watch, the user has to hold C first.
+
+When it refreshes:
+- [~] After every saved step read, a step import, and a new goal or accent colour. After a phone restart or app update Android asks for it by itself.
+- [~] No timer (`updatePeriodMillis = 0`), so no extra battery use.
+
+How:
+- [~] `widget/WidgetContent` (pure, tested): step history, last read time and goal in, texts and ring progress out. Reuses `StepStatsText`.
+- [~] `widget/StepWidget` (the `AppWidgetProvider`), which only reads `StepStore` and the remembered goal. It never touches Bluetooth.
+- [~] One app-scoped place that follows `steps.changes` and `stepGoal`, so background syncs refresh it with the screen closed.
+- [~] Tests: no data, only today so far, today and older days left out, missing days, streaks (and a missing day breaking one), no streak, no goal, over the goal, month and year boundaries, imported history (no read time), September, line length, never "today".
+- [~] Merged manifest: no new permissions. Emulator: add, resize, made-up data, restart.
+- Checked on an emulator with made-up data: empty, normal, over the goal, another accent colour, large font, wider, after an app update and a restart, tap opens the app. **Not seen:** a refresh after a real sync, which needs the watch.
+- The sizes come from `WidgetSize` (pure, tested): the ring fits the space the launcher reports, the count always fits inside the ring.
+
+Device test: add it on the Mi 8 (MIUI launcher), check the number against the app; sync from the app and see it change; leave the app closed and check it after the 06:30 and 18:30 reads and the next morning; restart the phone.
+
+Risk: MIUI may hold back widget updates. They're sent while the app is already awake for a sync, so this should be fine, but only the phone can show it.
 
 ## Phase 8: Automatic time zone
 

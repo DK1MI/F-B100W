@@ -12,6 +12,7 @@ import dev.trrrst.watch.data.SyncRecord
 import dev.trrrst.watch.listen.ListenLog
 import dev.trrrst.watch.listen.ListenScheduler
 import dev.trrrst.watch.listen.SyncAlerts
+import dev.trrrst.watch.widget.StepWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -170,6 +172,13 @@ class WatchRepository(
     private val _stepGoal = MutableStateFlow(prefs.getInt("stepGoal", 0).takeIf { it > 0 })
     /** The saved watch's step goal as last read, or null before the first read. */
     val stepGoal: StateFlow<Int?> = _stepGoal
+
+    init {
+        // Keep the home-screen widget up to date, also after syncs with the screen closed.
+        scope.launch {
+            combine(steps.changes, _stepGoal) { _, _ -> }.collect { StepWidget.update(app) }
+        }
+    }
 
     /** Keep [goal], just read from the connected watch, unless it's someone else's watch. */
     fun rememberStepGoal(goal: Int) {

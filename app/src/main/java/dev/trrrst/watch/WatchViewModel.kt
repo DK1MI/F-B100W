@@ -335,6 +335,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
     fun selectAccent(index: Int) {
         accentIndex = index
         preferences.edit().putInt("accentIndex", index).apply()
+        dev.trrrst.watch.widget.StepWidget.update(getApplication())
     }
 
     /** Search for the saved watch (or any F-B100W if none is saved). */
