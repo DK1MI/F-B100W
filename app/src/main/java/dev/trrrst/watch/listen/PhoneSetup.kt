@@ -32,16 +32,16 @@ object PhoneSetup {
     /** The steps to follow, in order. Autostart can't be read by the app, so it's always listed. */
     fun steps(s: State): List<String> = buildList {
         if (s.isXiaomi) {
-            add("Autostart: tap \"Autostart\" below and switch it on for TRRRST Watch. Without it, MIUI blocks the alarms and the restart re-arm.")
+            add("Autostart: tap \"Autostart\" below and switch it on for Blunt Watch. Without it, MIUI blocks the alarms and the restart re-arm.")
             add("Battery saver: tap \"App info\", then Battery saver → No restrictions.")
         } else {
             add("Background: tap \"App info\" and allow the app to run in the background (the wording depends on the phone).")
         }
         if (s.batteryOptimised != false) {
-            add("Battery optimisation: tap \"Battery optimisation\", find TRRRST Watch and choose \"Don't optimise\".")
+            add("Battery optimisation: tap \"Battery optimisation\", find Blunt Watch and choose \"Don't optimise\".")
         }
         if (s.isXiaomi) {
-            add("Recents: open the recent apps list, press and hold TRRRST Watch and tap the lock, so cleaning up doesn't close it.")
+            add("Recents: open the recent apps list, press and hold Blunt Watch and tap the lock, so cleaning up doesn't close it.")
         }
         add("Then use \"Test the wake-up\" under Troubleshooting to check it works.")
     }

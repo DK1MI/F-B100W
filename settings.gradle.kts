@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "trrrst-watch"
+rootProject.name = "blunt-watch"
 include(":app")

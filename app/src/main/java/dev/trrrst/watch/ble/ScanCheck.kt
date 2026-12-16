@@ -9,7 +9,7 @@ object ScanCheck {
     const val NO_BLUETOOTH = "This phone has no Bluetooth, so it can't talk to the watch."
     const val BLUETOOTH_OFF = "Bluetooth is off. Turn it on and try again."
     const val LOCATION_OFF = "Location is off. Android 10 needs it on to find the watch. Turn it on and try again."
-    const val NOT_ALLOWED = "The app isn't allowed to use Bluetooth. Allow Bluetooth and Location for TRRRST Watch in the phone's app settings, then try again."
+    const val NOT_ALLOWED = "The app isn't allowed to use Bluetooth. Allow Bluetooth and Location for Blunt Watch in the phone's app settings, then try again."
     const val SEARCHING = "Looking for the watch. Hold the C button on the watch."
     const val NOT_FOUND = "Watch not found. Keep it close to the phone, press Connect, then hold the C button on the watch for about 3 seconds."
     const val SEARCH_FAILED = "Couldn't search for the watch. Turn Bluetooth off and on again, then try again."

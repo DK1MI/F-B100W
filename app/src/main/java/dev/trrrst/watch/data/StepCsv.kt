@@ -17,7 +17,7 @@ object StepCsv {
 
     class Parsed(val days: List<DayEntry>, val skipped: Int)
 
-    fun fileName(today: LocalDate) = "trrrst-steps-$today.csv"
+    fun fileName(today: LocalDate) = "blunt-watch-steps-$today.csv"
 
     /** CRLF line endings: the CSV standard, and what Excel expects. */
     fun encode(days: List<DayEntry>): String =

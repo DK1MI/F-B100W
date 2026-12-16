@@ -55,7 +55,7 @@ class StepCsvTest {
         assertTrue(StepCsv.parse("%PDF-1.4\nname,price\nTea,3", today).days.isEmpty())
     }
 
-    @Test fun fileName() = assertEquals("trrrst-steps-2026-12-13.csv", StepCsv.fileName(today))
+    @Test fun fileName() = assertEquals("blunt-watch-steps-2026-12-13.csv", StepCsv.fileName(today))
 
     @Test fun importSummary() {
         assertEquals("Imported 120 days: 100 new, 8 updated, 12 already up to date. Skipped 2 rows that couldn't be read.",

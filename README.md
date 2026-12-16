@@ -1,10 +1,10 @@
-# TRRRST Watch
+# Blunt Watch
 
 **A free, fully offline Android companion app for the Casio F-B100W**
 
 No account, no ads, no tracking, no proprietary libraries. The app doesn't even ask for the `INTERNET` permission, and Android backup is switched off, so nothing about you or your watch leaves your phone.
 
-This is my own continuation of [TRRRST Watch](https://github.com/taxmeifyoucan/trrrst-watch) by taxmeifyoucan, who reverse-engineered the watch's Bluetooth protocol and wrote the original app. Their work is the foundation of everything here; see [Acknowledgments](#acknowledgments).
+Blunt Watch is my own continuation of [TRRRST Watch](https://github.com/taxmeifyoucan/trrrst-watch) by taxmeifyoucan, who reverse-engineered the watch's Bluetooth protocol and wrote the original app. Their work is the foundation of everything here; see [Acknowledgments](#acknowledgments).
 
 <table>
   <tr>
