@@ -409,7 +409,7 @@ private fun PhoneSetupContent(vm: WatchViewModel) {
     }
 }
 
-/** The tools from the listening test: wake-up test, Listen now and the pairing test. */
+/** Troubleshooting tools for automatic sync: wake-up test, Listen now and the pairing test. */
 @Composable
 private fun TroubleshootingContent(vm: WatchViewModel) {
     OutlinedButton(onClick = { vm.testWakeUp() }) { Text("Test the wake-up") }

@@ -19,7 +19,6 @@ enum class WatchAction(val done: String, val failed: String, val again: String?)
     TIMER("Timer saved.", "The timer may not have been saved", "save it again"),
     HOME_CITY("Home city saved, time set.", "The home city may not have been saved", "save it again"),
     WORLD_CITY("World city saved.", "The world city may not have been saved", "save it again"),
-    SUMMER_TIME("Summer time saved.", "Summer time may not have been saved", "choose it again"),
     SWAP("Home and world city swapped.", "The cities may not have been swapped", "check them in the World tab"),
 }
 

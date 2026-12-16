@@ -312,8 +312,17 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- find-phone sound (phone side)
     private var ringtone: android.media.Ringtone? = null
-    var finderSoundEnabled by mutableStateOf(true)
-    var finderSoundType by mutableStateOf(android.media.RingtoneManager.TYPE_ALARM)
+    // Remembered in prefs `ui` (until 2026-12 they were forgotten when the app closed).
+    private var soundOn by mutableStateOf(preferences.getBoolean("finderSoundEnabled", true))
+    var finderSoundEnabled: Boolean
+        get() = soundOn
+        set(on) {
+            soundOn = on
+            preferences.edit().putBoolean("finderSoundEnabled", on).apply()
+        }
+    var finderSoundType by mutableStateOf(
+        preferences.getInt("finderSoundType", android.media.RingtoneManager.TYPE_ALARM))
+        private set
 
     private fun updateRingtone(ringing: Boolean) {
         if (ringing && finderSoundEnabled) {
@@ -329,6 +338,7 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFinderSound(type: Int) {
         finderSoundType = type
+        preferences.edit().putInt("finderSoundType", type).apply()
         ringtone = null
     }
 
@@ -417,16 +427,16 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun fetchSteps(peek: Boolean = false) {
+    fun fetchSteps() {
         viewModelScope.launch {
             op(WatchAction.STEPS) {
-                val rec = ble.receive(Protocol.CAT_EXERCISE, commit = !peek) { raw ->
+                val rec = ble.receive(Protocol.CAT_EXERCISE, commit = true) { raw ->
                     // The screen reloads via steps.changes.
                     Protocol.decodeStepRecord(raw).also { steps.ingest(it) }
                 }
                 val result = SyncResult(true, steps = rec?.todaySteps, job = SyncJob.STEPS)
                 record(result)
-                report(if (rec != null && !peek) WatchAction.STEPS.done else SyncMessages.done(result))
+                report(if (rec != null) WatchAction.STEPS.done else SyncMessages.done(result))
             }
         }
     }
@@ -549,26 +559,6 @@ class WatchViewModel(app: Application) : AndroidViewModel(app) {
                 dstState = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
                 dstSettings = mapOf(0 to s0, 1 to world)
                 report(WatchAction.WORLD_CITY.done)
-            }
-        }
-    }
-
-    /** summer time mode: official transaction type 3 (0=auto,1=on,2=off) */
-    fun saveDstMode(mode: Int) {
-        viewModelScope.launch {
-            op(WatchAction.SUMMER_TIME) {
-                ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 0, 3))
-                val st = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
-                st.homeAuto = mode == 0
-                if (mode != 0) st.homeDstOn = mode == 1
-                ble.write(st.encode())
-                repeat(2) {
-                    val s = Protocol.DstSetting.decode(ble.read(Protocol.OP_DST_SETTING))
-                    ble.write(s.encode())
-                }
-                ble.write(byteArrayOf(Protocol.OP_DST_TRANSACTION, 1, 3))
-                dstState = Protocol.DstState.decode(ble.read(Protocol.OP_DST_STATE))
-                report(WatchAction.SUMMER_TIME.done)
             }
         }
     }

@@ -13,6 +13,7 @@ object Protocol {
     const val CHR_DATA_REQ = "26eb0023-b012-49a8-b1f8-394fb2032b0f"
     const val CHR_CONVOY = "26eb0024-b012-49a8-b1f8-394fb2032b0f"
 
+    // Not used by the app, kept as protocol reference: OP_LINK_ALERT, OP_MODULE_ID, CAT_STOPWATCH, CAT_WATCH_LOG.
     const val OP_LINK_ALERT: Byte = 0x01
     const val OP_TIME: Byte = 0x09
     const val OP_ALERT: Byte = 0x0A
@@ -35,12 +36,6 @@ object Protocol {
     const val CAT_STOPWATCH = 0x00
     const val CAT_WATCH_LOG = 0x05
     const val CAT_EXERCISE = 0x11
-
-    const val REASON_PAIRING = 0
-    const val REASON_RECONNECT = 1
-    const val REASON_FIND_PHONE = 2
-    const val REASON_AUTO_SYNC = 3
-    const val REASON_GET_TIME = 4
 
     fun drsp(cmd: Int, cat: Int, len: Int = 0): ByteArray =
         byteArrayOf(cmd.toByte(), cat.toByte(), len.toByte(), (len shr 8).toByte(), (len shr 16).toByte())

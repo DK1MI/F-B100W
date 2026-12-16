@@ -21,7 +21,7 @@ class TrrrstApp : Application() {
     val repository by lazy { WatchRepository(this, ble, steps, syncLog) }
 
     companion object {
-        /** When this app process started (elapsedRealtime), for the listening test's log. */
+        /** When this app process started (elapsedRealtime), for the automatic sync log. */
         @Volatile var startedAt = 0L
             private set
     }

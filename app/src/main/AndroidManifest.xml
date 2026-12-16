@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
         android:maxSdkVersion="30" />
 
-    <!-- Background listening test (PLAN Phase 3, step 1). Foreground service + quiet
+    <!-- Automatic sync (PLAN Phase 3). Foreground service + quiet
          notification while listening; a wake lock keeps the CPU awake for that window
          only. The CONNECTED_DEVICE and POST_NOTIFICATIONS permissions only matter on
          Android 14 / 13 and later. No network permissions. -->
@@ -35,7 +35,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:name=".TrrrstApp"
         android:theme="@style/Theme.Trrrst"
-        android:allowBackup="true">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true">

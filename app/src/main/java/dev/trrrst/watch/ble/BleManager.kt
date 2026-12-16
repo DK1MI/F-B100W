@@ -49,8 +49,8 @@ class BleManager(private val context: Context) {
     /** find-phone ring events (true = start, false = stop) */
     val findPhoneEvents = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
 
-    /** Every notification from the watch, as (characteristic, value). Only the
-     *  background listening test watches this, to log what the watch sends by itself. */
+    /** Every notification from the watch, as (characteristic, value). Only automatic
+     *  sync (`ListenService`) watches this, to log what the watch sends by itself. */
     val notifications = MutableSharedFlow<Pair<UUID, ByteArray>>(extraBufferCapacity = 64)
 
     /** Android's status code from the last time the watch disconnected (19 = the watch hung up). */

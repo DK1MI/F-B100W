@@ -1,8 +1,8 @@
 # Handoff: current state and next steps
 
-Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). The `HANDOFF-phase*.md` files are older background only.
+Read this, then [CLAUDE.md](CLAUDE.md) (rules) and the relevant phase in [PLAN.md](PLAN.md) (full record). Older phase handoffs were removed on 2026-12-16 (they're in git history).
 
-Last updated: 2026-12-16 (everything merged).
+Last updated: 2026-12-16 (everything merged; cleanup built on `chore/cleanup`).
 
 ## Where things stand
 
@@ -23,16 +23,18 @@ A missed window isn't a fault by itself: the user sometimes carries the watch wi
 - [ ] Optional: Bluetooth off for a day → one notification with the likely reason.
 - [ ] First real summer-time change on 28 March 2027: the watch's calls and the app's windows still line up (PLAN Phase 8, open question in 1.2).
 
-## After that
+## Cleanup (branch `chore/cleanup`, built 2026-12-16, waiting for install)
+
+Done: find-phone sound settings are remembered (prefs `ui`: `finderSoundEnabled`, `finderSoundType`); lint errors fixed (BOM in `StepCsv.kt` written as `\uFEFF`, `PairTest` pairing-state reads handle a refused permission); unused `saveDstMode`, `fetchSteps(peek)`, the summer-time message and the duplicate `REASON_*` codes removed (unused opcodes kept as protocol reference); old "listening test" wording in comments and logs (pref `listenTest` kept); `listen.log` times carry their UTC offset ("13:30:31.459 +00:00") and each window names the call in the phone's clock at the time it starts; **Android backup off** (user, 2026-12-16): `allowBackup="false"` plus `data_extraction_rules.xml` (nothing to Google, nothing copied to a new phone; Export/Import moves the step history); old `HANDOFF-phase*.md` removed; 24 merged local branches deleted (GitHub's kept, user's choice). 172 tests, lint has no errors.
+
+Device test after install:
+- [ ] Settings → Find phone: switch the sound off, or pick "Ringtone", close the app (swipe it away), open it again → still the same.
+- [ ] Next automatic window in `listen.log`: lines end in `+00:00`, and it starts with "=== listening: the watch's sync at HH:MM, until …" and ends with "=== listening over".
+- [ ] Note: an update doesn't remove an existing Android backup of the old version from Google; the user can delete it in the phone's Google backup settings if they want.
+
+## Next
 
 1. **Pairing test without the bond**, then maybe remove `PairTest` (PLAN Phase 3).
-2. **Cleanup** (all branches are merged now; when the user says "do the cleanup"; ask about Android backup):
-   - Find-phone sound settings aren't saved (`finderSoundEnabled`/`finderSoundType` in `WatchViewModel`).
-   - Lint errors: byte-order mark in `StepCsv.kt`, permission checks in `PairTest.kt`.
-   - Unused: `saveDstMode`, `fetchSteps(peek)`, a few `Protocol` constants. Old "listening test" wording in comments and logs (keep the pref name `listenTest`).
-   - Old `HANDOFF-phase*.md` (PLAN links to some) and merged branches.
-   - `listen.log`: write times with their UTC offset (or in UTC) so lines don't look out of order after a time-zone change, and name the window's sync time in the phone's clock as well as the watch's (seen in test C: "the watch's sync at 12:30" while listening 13:20–13:50 London).
-   - Ask the user: `allowBackup` off? Android's own backup may copy the step history to their Google account.
 
 ## Working with the user
 

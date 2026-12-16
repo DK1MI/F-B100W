@@ -23,7 +23,8 @@ import java.util.TimeZone
  *  BLE settings, so Settings can warn when it's off. */
 object ListenScheduler {
     private const val PREFS = "watch"
-    /** The switch. Named after the listening test it grew out of; kept so it stays on. */
+    /** The *Automatic sync* switch. Named after the listening test it grew out of; the
+     *  name is kept so the setting survives updates. */
     private const val KEY_ENABLED = "listenTest"
     private const val KEY_AUTO_ON = "autoSyncOn"
     /** No longer used (the auto-sync "time" was a misreading); removed when next seen. */
@@ -138,7 +139,9 @@ object ListenScheduler {
             return null
         }
         val at = w.start.toInstant().toEpochMilli()
-        val exact = setAlarm(app, at, alarmIntent(app, w, REQ_DAILY, "the watch's sync at ${w.label}"))
+        // No label: the service names the call time in the phone's clock when it starts, which
+        // may differ from now if the phone's time zone changes in between (seen 2026-12-15).
+        val exact = setAlarm(app, at, alarmIntent(app, w, REQ_DAILY))
         if (p.getLong(KEY_NEXT, 0L) != at) {
             p.edit().putLong(KEY_NEXT, at).apply()
             ListenLog(app).add(
@@ -222,6 +225,9 @@ object ListenScheduler {
     private val FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     private fun fmt(t: ZonedDateTime) = t.format(FMT)
     fun fmt(ms: Long): String = fmt(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+    /** Only the time ("13:30"), in the phone's clock. */
+    fun fmtTime(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(TIME)
+    private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 }
 
 /** The daily alarm: starts the listening service. */

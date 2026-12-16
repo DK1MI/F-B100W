@@ -30,7 +30,7 @@ object StepCsv {
      *  read two ways), and dates after tomorrow ([today] = the phone's date). A day that
      *  appears twice counts once, with the higher steps. */
     fun parse(text: String, today: LocalDate): Parsed {
-        val rows = text.removePrefix("﻿").split("\r\n", "\n", "\r").filter { it.isNotBlank() }
+        val rows = text.removePrefix("\uFEFF").split("\r\n", "\n", "\r").filter { it.isNotBlank() }
         val days = linkedMapOf<String, DayEntry>()
         var skipped = 0
         rows.forEachIndexed { i, row ->
