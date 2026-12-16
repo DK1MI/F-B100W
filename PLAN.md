@@ -163,7 +163,7 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
 - [ ] Permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`. **No INTERNET.**
 - [ ] `SyncScheduler`: exact alarm 1 min before the watch's auto-sync time. Rescheduled after each run, after reboot, and when auto-sync settings change.
 - [ ] Service: connect to the saved watch → shared sync routine → notification "Watch synced at 08:00 · 6,412 steps" → stop. Hard timeout.
-- [~] **No captures possible, so experiment:** first a logging-only version that records what the watch does when it reconnects at its auto-sync time. Only then add time + step syncing.
+- [x] **No captures possible, so experiment:** first a logging-only version that records what the watch does when it reconnects at its auto-sync time. Only then add time + step syncing.
   - Built on branch `feat/background-sync-experiment` (2026-11-18), approved by the user incl. **one read-only test connection** per window. 53/53 tests, no INTERNET. **Not yet tested on the Mi 8.**
   - **Casio's manual** ([Linking with a Phone](https://support.casio.com/global/en/wat/manual/3589_en/UQIDSYrbwikdka.html), read 2026-11-18): the watch auto-corrects its time **4× a day at around 00:30, 06:30, 12:30, 18:30**, connecting by itself and hanging up when done. It only states an on/off switch (the aircraft/medical procedure), no settable time, so the meaning of the `0x11` "auto-sync time" bytes is unconfirmed. Auto correction **pauses for 24 h** after a manual time change on the watch (or a home/world swap). It needs "its paired phone" with the Casio app running (we don't pair, so the watch may never call us). **D** in Timekeeping Mode triggers an immediate correction (`TIME` flashes, then `OK` or `ERR`).
   - Settings → *Background test* switch (off by default). Listens from **10 min before to 20 min after** each of the manual's four times, plus the watch's own auto-sync time if it's on (prefs `watch`: `autoSyncOn`, `autoSyncHour`, `autoSyncMinute`; learned whenever the app reads `0x11`). Overlapping windows merge (`listen/ListenSchedule`, tested). Exact alarm (`setExactAndAllowWhileIdle`) → `ListenService` (foreground, type `connectedDevice`, quiet notification, wake lock for the window only) → *filtered* scan (name `CASIO F-B100W` or the saved address; `BleManager.listen`, which never touches `found`/`state`). **Listen now for 5 minutes** button for testing with **D**.
@@ -225,78 +225,78 @@ Brief, pitfalls and test steps: [HANDOFF-phase3.md](HANDOFF-phase3.md). Backgrou
     - Unit tests for the new decision logic (which connections sync, what's logged).
     - Device test: D with the phone locked (wake-up test) → the watch shows `TIME` then **OK**, log shows "time written after X s"; overnight 00:30/06:30/12:30 calls set the time; compare the watch's seconds with the phone.
     - Later, separate branches: (1) clearing step download in the background if B shows it fits; (2) the real feature: Settings text, private log, notification, test UI tidied away; (3) pairing test without the bond (remove `PairTest` if the watch still calls); (4) watch whether the 18:30 skips continue once the watch actually gets its time.
-  - [~] **The real feature: "Automatic sync" setting** (user-approved 2026-12-13, branch `feat/background-sync-setting`, **built, waiting for the device test**). 91/91 tests, no INTERNET. Nothing new is sent to the watch, no new permissions.
+  - [x] **The real feature: "Automatic sync" setting** (user-approved 2026-12-13, branch `feat/background-sync-setting`, **confirmed on the watch, merged 2026-12-15 in PR #18**). 91/91 tests, no INTERNET. Nothing new is sent to the watch, no new permissions.
     - Settings: *Background test* is now **Automatic sync** (same pref `listenTest`, so it stays on for the user; off by default). Shows the last automatic sync, the next one, and warnings (Bluetooth off, live; no saved watch; the watch's Auto time sync off). *Phone setup* folds away once an automatic sync has worked, unless battery optimisation is on. *Test the wake-up*, *Listen now* and *Pair* are under a closed **Troubleshooting** card. The detailed `listen.log` stays, for the skipped calls.
     - **Notification only when it needs attention** (user choice): after a planned window without a sync, if nothing has synced for 24 h. Once per gap, with the likely reason (`MissReason`: the most common miss since the last sync) and a next step. Any sync that works clears it. `listen/SyncAlert` (pure, tested) decides, `listen/SyncAlerts` shows it. Limit: if the phone never wakes the app, there's no notification, but Settings shows the same text.
     - `SyncRecord.job` / `SyncResult.job` added, so the screen says only what a sync did (a steps-only sync used to say "time synced").
     - Checked on an emulator (2026-12-13, simulated data): the notification and its reason, the live Bluetooth warning, the layout. **Still to check on the Mi 8:** the switch is still on after the update, the next automatic sync shows in Settings, and the notification after a day without syncs (e.g. Bluetooth off for a day).
   - New permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` (14+), `POST_NOTIFICATIONS` (13+), `WAKE_LOCK`, and from Part 2 `RECEIVE_BOOT_COMPLETED` (re-arm after restart/update). No background-location permission yet: add only if the log shows the locked-screen scan finds nothing.
-- [~] Settings toggle (**off by default**) + one-time MIUI guide. (Built: see "The real feature" above.)
+- [x] Settings toggle (**off by default**) + one-time MIUI guide. (Built: see "The real feature" above.)
 - [x] Check on the Mi 8: app swiped away, phone restarted, battery use overnight. (Swiped away 21 Nov; restarts and battery 26 Nov – 13 Dec.)
 
 ## Phase 4: Keep step history safe
 
-**Built 2026-12-13 on `feat/step-csv` (on top of `feat/background-sync-setting`), waiting for the device test.** 108/108 tests, no INTERNET, no new permissions, nothing sent to the watch.
+**Built 2026-12-13 on `feat/step-csv`; confirmed on the Mi 8, merged 2026-12-15 in PR #19.** 108/108 tests, no INTERNET, no new permissions, nothing sent to the watch.
 
-- [~] **CSV export/import** via the system file picker (no storage permission). Columns `date,steps,distance_m`. Settings → *Step history*.
-- [~] Pure `StepCsv` with tests: round-trip, bad rows skipped and counted, spreadsheet quirks (line endings, BOM, quotes, `;`/tab). Only `yyyy-MM-dd` dates: a spreadsheet's 13/12/2026 could be read two ways, so it's skipped and counted.
-- [~] Import merges by date, **keeping the higher step count**. Summary: "Imported 120 days: 100 new, 8 updated, 12 already up to date. Skipped 2 rows that couldn't be read."
-- [~] "Last export: 3 weeks ago" in Settings, with "Time for a new one" after 30 days. No notification.
-- [~] **Storage fixes** (user-approved): `steps.json` is replaced in one step (`SafeFile`: temporary file, then move), so a killed app can't leave half a file; an unreadable file is kept as `steps-damaged-<ms>.json` and Settings says so, instead of the next sync writing over it; a sync can no longer lower a saved day (e.g. the watch reports 0 after a reset).
+- [x] **CSV export/import** via the system file picker (no storage permission). Columns `date,steps,distance_m`. Settings → *Step history*.
+- [x] Pure `StepCsv` with tests: round-trip, bad rows skipped and counted, spreadsheet quirks (line endings, BOM, quotes, `;`/tab). Only `yyyy-MM-dd` dates: a spreadsheet's 13/12/2026 could be read two ways, so it's skipped and counted.
+- [x] Import merges by date, **keeping the higher step count**. Summary: "Imported 120 days: 100 new, 8 updated, 12 already up to date. Skipped 2 rows that couldn't be read."
+- [x] "Last export: 3 weeks ago" in Settings, with "Time for a new one" after 30 days. No notification.
+- [x] **Storage fixes** (user-approved): `steps.json` is replaced in one step (`SafeFile`: temporary file, then move), so a killed app can't leave half a file; an unreadable file is kept as `steps-damaged-<ms>.json` and Settings says so, instead of the next sync writing over it; a sync can no longer lower a saved day (e.g. the watch reports 0 after a reset).
 - Checked on an emulator: export through the file picker, then import into a wiped app with a damaged history file. **Still to check on the Mi 8:** the existing history is complete after the update, one export, and the file opens.
 
 **Bug fixed 2026-12-13 (same branch): step reads would have failed from 1 January 2027.** `Protocol.decodeStepRecord` required the first byte to be `0x26`, but that byte is the year (BCD). It now accepts any real date from 2026 on (tested with the captured record dated 2027, 2030 and 2079) and still refuses damaged data. Reading only, nothing sent to the watch changed. Not changed: a sync from the app still tells the watch the steps were received (`commit`) before decoding, so a record the app can't decode could be lost.
 
 ## Phase 5: Clearer feedback
 
-**Built 2026-12-13 on `feat/clear-messages` (on top of `feat/step-csv`), waiting for the device test.** 115/115 tests, no INTERNET, no new permissions, nothing new sent to the watch.
+**Built 2026-12-13 on `feat/clear-messages`; confirmed on the Mi 8, merged 2026-12-15 in PR #20.** 115/115 tests, no INTERNET, no new permissions, nothing new sent to the watch.
 
-- [~] Failures of a watch action: `WatchErrors` (pure, tested) turns the action (`WatchAction`) and cause (Bluetooth off, connection lost, no answer, refused, unknown) into what happened + what to do next. Search and connection texts are in `ScanCheck`. The technical text only goes to logcat. Saves say "may not have been saved", because the answer can get lost after the watch has saved.
-- [~] Tests: every message is plain English with a next step, no hex, no exception text.
-- [~] "Last synced: today 12:30" on the home screen; folded *Sync history* (last 10) in Settings (`SyncHistory`, pure, tested). The *Sync time* and *Download* buttons are now recorded too. The log keeps 30 (was 10), so syncs from the app don't push out the last automatic one.
-- [~] Results also show at the bottom of the other tabs (snackbar). Before, they only showed on the Watch tab, so a failed save on the Alarms tab went unseen.
-- [~] Fixed on the way: the status still said "connected" after pressing Disconnect; if switching on the watch's notifications failed while connecting, the app stayed in "connecting" with Connect disabled and the GATT client open (now closed, with an error); on a disconnect the state changes before the running action fails, so the error says "connection lost".
+- [x] Failures of a watch action: `WatchErrors` (pure, tested) turns the action (`WatchAction`) and cause (Bluetooth off, connection lost, no answer, refused, unknown) into what happened + what to do next. Search and connection texts are in `ScanCheck`. The technical text only goes to logcat. Saves say "may not have been saved", because the answer can get lost after the watch has saved.
+- [x] Tests: every message is plain English with a next step, no hex, no exception text.
+- [x] "Last synced: today 12:30" on the home screen; folded *Sync history* (last 10) in Settings (`SyncHistory`, pure, tested). The *Sync time* and *Download* buttons are now recorded too. The log keeps 30 (was 10), so syncs from the app don't push out the last automatic one.
+- [x] Results also show at the bottom of the other tabs (snackbar). Before, they only showed on the Watch tab, so a failed save on the Alarms tab went unseen.
+- [x] Fixed on the way: the status still said "connected" after pressing Disconnect; if switching on the watch's notifications failed while connecting, the app stayed in "connecting" with Connect disabled and the GATT client open (now closed, with an error); on a disconnect the state changes before the running action fails, so the error says "connection lost".
 - Checked on an emulator: home screen, history list, searching, and a forced error on the Alarms tab. **Still to check on the Mi 8:** connect, save an alarm ("Alarms saved."), Disconnect, and a real failure (walk out of range, then save).
 
 ## Phase 6: Better step stats
 
-**Built 2026-12-13 on `feat/step-stats` (on top of `feat/clear-messages`), waiting for the device test.** 129/129 tests, no new permissions, nothing new sent to the watch.
+**Built 2026-12-13 on `feat/step-stats`; confirmed on the Mi 8, merged 2026-12-15 in PR #21.** 129/129 tests, no new permissions, nothing new sent to the watch.
 
-- [~] Pure `StepStats`: weekly/monthly totals, averages, current & best streak, best day, best week (Mon–Sun weeks). Past days are compared with the current goal, since older goals aren't recorded (user-approved).
-- [~] The newest day in the history is unfinished, even if it was yesterday: just after midnight it still has the count from its last sync. It counts towards totals and bests and can extend a streak, but can't break one, and is left out of averages. If it isn't today, the card says when the steps were last read.
-- [~] Tests: gaps break streaks, an unfinished day doesn't, month and year boundaries, no goal, no data, texts.
-- [~] UI: goal ring around the steps on the Watch tab + *Step stats* card. The goal is cached in prefs `watch`/`stepGoal` (`WatchRepository.rememberStepGoal`, saved watch only) when the app loads or saves the profile, for offline and widget use. Background syncs don't read it, so a goal changed on the watch shows after the next connect from the app.
+- [x] Pure `StepStats`: weekly/monthly totals, averages, current & best streak, best day, best week (Mon–Sun weeks). Past days are compared with the current goal, since older goals aren't recorded (user-approved).
+- [x] The newest day in the history is unfinished, even if it was yesterday: just after midnight it still has the count from its last sync. It counts towards totals and bests and can extend a streak, but can't break one, and is left out of averages. If it isn't today, the card says when the steps were last read.
+- [x] Tests: gaps break streaks, an unfinished day doesn't, month and year boundaries, no goal, no data, texts.
+- [x] UI: goal ring around the steps on the Watch tab + *Step stats* card. The goal is cached in prefs `watch`/`stepGoal` (`WatchRepository.rememberStepGoal`, saved watch only) when the app loads or saves the profile, for offline and widget use. Background syncs don't read it, so a goal changed on the watch shows after the next connect from the app.
 - Checked on an emulator with made-up data, with and without a goal. **Still to check on the Mi 8:** connect once, the ring shows the watch's goal and still does after Disconnect; change the goal in Settings and the ring and streak follow; the totals match the history list.
 
-**Fix built 2026-12-13 on `fix/save-before-confirm` (on top of `feat/step-stats`), waiting for the device test:** a sync from the app told the watch "received" (`commit`) before the steps were decoded and saved, so unreadable data or a failed save could lose them. `BleManager.receive` now takes the saving code and answers afterwards (`SaveThenAnswer`, pure, tested): saved → "received"; failed → "cancel", so the watch keeps them. Same messages, only later. Automatic syncs always cancel, as before. 134/134 tests. **Still to check on the Mi 8:** one sync by connecting, one *Download*, one automatic step sync.
+**Fix built 2026-12-13 on `fix/save-before-confirm`; confirmed on the Mi 8, merged 2026-12-15 in PR #22:** a sync from the app told the watch "received" (`commit`) before the steps were decoded and saved, so unreadable data or a failed save could lose them. `BleManager.receive` now takes the saving code and answers afterwards (`SaveThenAnswer`, pure, tested): saved → "received"; failed → "cancel", so the watch keeps them. Same messages, only later. Automatic syncs always cancel, as before. 134/134 tests. **Still to check on the Mi 8:** one sync by connecting, one *Download*, one automatic step sync.
 
 **Bug fixed 2026-12-13 (same branch): an export could be an empty file, with no message.** Turning the phone while the file picker was open recreated the screen on the Watch tab, so the picked file never reached the app. The export and import launchers are now in `AppScaffold` (always on screen), and the open tab is remembered. Reproduced on an emulator before the fix (0 bytes); export and import now work with and without turning. **Still to check on the Mi 8:** Export, turn the phone, Save, "Exported … days."
 
 ## Phase 7: Home-screen widget
 
-**Built 2026-12-13 on `feat/widget` (on top of `feat/auto-time-zone`), changed to finished days on 2026-12-15, waiting for the device test.** 172/172 tests, no new permissions or dependencies. `[~]` = built, not yet seen on the Mi 8.
+**Built 2026-12-13 on `feat/widget`, changed to finished days on 2026-12-15 after the first look; seen on the Mi 8, merged 2026-12-16 in PR #24.** 172/172 tests, no new permissions or dependencies. Not seen yet: the widget after a phone restart.
 
 **Approved change: Android's built-in widgets (`AppWidgetProvider` + `RemoteViews`) instead of Jetpack Glance.** Checked 2026-12-13 in the published libraries: Glance 1.1.1 and 1.2.0 both need WorkManager 2.7.1, whose manifest asks for `ACCESS_NETWORK_STATE`, which our hard rule forbids and our build check rejects. It could be stripped, but Glance also brings WorkManager's database (Room), DataStore and about a dozen background services and receivers. This widget is one picture and a few lines of text, so the built-in way needs no new dependency and no new permission.
 
 What it shows (2 x 2 cells, can be resized):
 - [x] First version (today's count, "of 10,000", the day and when the steps were read) seen on the Mi 8 on 2026-12-15. **Changed the same day (user):** today's count isn't useful when it's only read at about 06:30 and 18:30. Now only **finished days**: a read on one day brings in the final totals of the days before it, so these stay right until the next read without any alarm.
-- [~] **7-day average** inside the ring in the app's accent colour, "daily average" under it (added after the first look: "a day" didn't say it was an average): steps a day over the last 7 finished days that have steps saved (missing days are left out, not counted as 0). The ring is that average against the goal. The ring is a picture, the texts are real text (readable by TalkBack). No goal known: no ring.
-- [~] **Which days**: "8–14 Dec", or "28 Nov–4 Dec" over two months (user's choice after "7 days to Mon 14 Dec" was confusing). Always the 7 days, even when some have no steps saved. Dates, never "today" or "yesterday": nothing redraws the widget at midnight.
-- [~] **Goal streak** of finished days: "3 day streak". A missing day breaks it. Without a streak or a goal: the last finished day's count, "Mon 14 Dec: 152".
-- [~] Only today so far: "–" and "Needs one full day". Lines are one line of at most 20 letters (dates in `Locale.US`, since `Locale.UK` writes "Sept").
-- [~] Nothing saved yet: "Open the app and connect your watch".
-- [~] Tap opens the app. No sync button: the phone can't call the watch, the user has to hold C first.
+- [x] **7-day average** inside the ring in the app's accent colour, "daily average" under it (added after the first look: "a day" didn't say it was an average): steps a day over the last 7 finished days that have steps saved (missing days are left out, not counted as 0). The ring is that average against the goal. The ring is a picture, the texts are real text (readable by TalkBack). No goal known: no ring.
+- [x] **Which days**: "8–14 Dec", or "28 Nov–4 Dec" over two months (user's choice after "7 days to Mon 14 Dec" was confusing). Always the 7 days, even when some have no steps saved. Dates, never "today" or "yesterday": nothing redraws the widget at midnight.
+- [x] **Goal streak** of finished days: "3 day streak". A missing day breaks it. Without a streak or a goal: the last finished day's count, "Mon 14 Dec: 152".
+- [x] Only today so far: "–" and "Needs one full day". Lines are one line of at most 20 letters (dates in `Locale.US`, since `Locale.UK` writes "Sept").
+- [x] Nothing saved yet: "Open the app and connect your watch".
+- [x] Tap opens the app. No sync button: the phone can't call the watch, the user has to hold C first.
 
 When it refreshes:
-- [~] After every saved step read, a step import, and a new goal or accent colour. After a phone restart or app update Android asks for it by itself.
-- [~] No timer (`updatePeriodMillis = 0`), so no extra battery use.
+- [x] After every saved step read, a step import, and a new goal or accent colour. After a phone restart or app update Android asks for it by itself.
+- [x] No timer (`updatePeriodMillis = 0`), so no extra battery use.
 
 How:
-- [~] `widget/WidgetContent` (pure, tested): step history, last read time and goal in, texts and ring progress out. Reuses `StepStatsText`.
-- [~] `widget/StepWidget` (the `AppWidgetProvider`), which only reads `StepStore` and the remembered goal. It never touches Bluetooth.
-- [~] One app-scoped place that follows `steps.changes` and `stepGoal`, so background syncs refresh it with the screen closed.
-- [~] Tests: no data, only today so far, today and older days left out, missing days, streaks (and a missing day breaking one), no streak, no goal, over the goal, month and year boundaries, imported history (no read time), September, line length, never "today".
-- [~] Merged manifest: no new permissions. Emulator: add, resize, made-up data, restart.
+- [x] `widget/WidgetContent` (pure, tested): step history, last read time and goal in, texts and ring progress out. Reuses `StepStatsText`.
+- [x] `widget/StepWidget` (the `AppWidgetProvider`), which only reads `StepStore` and the remembered goal. It never touches Bluetooth.
+- [x] One app-scoped place that follows `steps.changes` and `stepGoal`, so background syncs refresh it with the screen closed.
+- [x] Tests: no data, only today so far, today and older days left out, missing days, streaks (and a missing day breaking one), no streak, no goal, over the goal, month and year boundaries, imported history (no read time), September, line length, never "today".
+- [x] Merged manifest: no new permissions. Emulator: add, resize, made-up data, restart.
 - Checked on an emulator with made-up data: empty, normal, over the goal, another accent colour, large font, wider, after an app update and a restart, tap opens the app. **Not seen:** a refresh after a real sync, which needs the watch.
 - The sizes come from `WidgetSize` (pure, tested): the ring fits the space the launcher reports, the count always fits inside the ring.
 
@@ -306,27 +306,27 @@ Risk: MIUI may hold back widget updates. They're sent while the app is already a
 
 ## Phase 8: Automatic time zone
 
-**Next up (user, 2026-12-13), before Phase 7.** Branch `feat/auto-time-zone`, on top of `fix/save-before-confirm`. **Built 2026-12-13 (154/154 tests, no new permissions), waiting for the device test.** `[~]` = built, not yet seen on the real watch.
+**Built 2026-12-13 on `feat/auto-time-zone` (154/154 tests, no new permissions); confirmed on the watch on 2026-12-15 (Paris and Azores, see HANDOFF test C), merged 2026-12-15 in PR #23.** Not seen yet: a real summer-time change (next: 28 March 2027).
 
 What the code already does: every sync writes the phone's local time, so the watch's *time* is right after the next sync anywhere. The *home city* stays the saved one, so world time (an offset from home) is wrong after travelling.
 
 Part 1, automatic sync survives a clock change (always on, also matters without travelling):
-- [~] **Problem found 2026-12-13 (from the code, not seen on the watch yet):** the watch calls at 00:30/06:30/12:30/18:30 on *its own* clock, but the phone plans its 30-minute windows on the *phone's* clock. After a time-zone change the two differ and the phone waits at the wrong times (unless they differ by a multiple of 6 hours), so automatic sync stops until the user syncs from the app. The same probably happens when summer time starts on 28 March 2027, if the watch doesn't change by itself (open question in 1.2).
-- [~] Remember the UTC offset the phone had when it last set the watch's time. Plan windows for both clocks. Both, because the watch may have switched to summer time by itself.
+- [x] **Problem found 2026-12-13 (from the code, not seen on the watch yet):** the watch calls at 00:30/06:30/12:30/18:30 on *its own* clock, but the phone plans its 30-minute windows on the *phone's* clock. After a time-zone change the two differ and the phone waits at the wrong times (unless they differ by a multiple of 6 hours), so automatic sync stops until the user syncs from the app. The same probably happens when summer time starts on 28 March 2027, if the watch doesn't change by itself (open question in 1.2).
+- [x] Remember the UTC offset the phone had when it last set the watch's time. Plan windows for both clocks. Both, because the watch may have switched to summer time by itself.
   - Prefs `watch`/`watchUtcOffset` (minutes), saved by `WatchRepository.writeTime()` right after the time write; forgotten when another watch is saved. Not known until the first time sync after the update; until then only the phone's clock is planned, as before.
   - Both clocks are **always** planned, not only while they differ (change from the plan): when summer time ends, the window planned at 00:50 that night has to cover the morning after, and at 00:50 the clocks still agree. While they agree it's the same four windows.
   - When the watch's clock changes, the alarm is set again at once and the last "done" window no longer blocks. Clocks whose difference is within 30 minutes of a multiple of 6 hours (e.g. London/India) give one merged window; if the watch gets the new time in it, the run continues for the second call (`ListenSchedule.doneUntil`).
   - Changing a setting like 24-hour display also writes the time. It's only remembered if the watch reports a home city, because without one it ignores the time (1.2).
-- [~] While they differ, every automatic call sets the time (normally 06:30/18:30 read steps). Once the time is set, it's back to normal. Settings says so while they differ.
+- [x] While they differ, every automatic call sets the time (normally 06:30/18:30 read steps). Once the time is set, it's back to normal. Settings says so while they differ.
 
 Part 2, the home city follows the phone:
-- [~] Settings toggle, **off by default**. Nothing changes while it's off. *Automatic time zone* in Settings, prefs `homeFollowsPhone`.
-- [~] When on, each sync sends the city for the phone's time zone, with summer time on auto, through the existing home-city write. No new message types.
-- [~] No time-zone receiver: the zone is read at every sync, which also works if MIUI holds back broadcasts.
-- [~] No hand-made map either: the home-city table has an `iana` zone per city and covers all 599 zone IDs checked (JDK 17 list, 2026-12-13). Unknown zone → keep the saved city.
-- [~] The saved city is kept and used again back home, also when it's another city with the same time zone and summer-time rule.
-- [~] The World tab says which city is sent while the toggle is on. It then shows the user's own saved city, not the watch's travel one, so pressing *Save home city* abroad doesn't replace it; the watch still gets the city for the phone's zone.
-- [~] Tests: travel and return, same-zone cities, unknown zone, toggle off, summer time start/end, both-clocks windows, which job a call does.
+- [x] Settings toggle, **off by default**. Nothing changes while it's off. *Automatic time zone* in Settings, prefs `homeFollowsPhone`.
+- [x] When on, each sync sends the city for the phone's time zone, with summer time on auto, through the existing home-city write. No new message types.
+- [x] No time-zone receiver: the zone is read at every sync, which also works if MIUI holds back broadcasts.
+- [x] No hand-made map either: the home-city table has an `iana` zone per city and covers all 599 zone IDs checked (JDK 17 list, 2026-12-13). Unknown zone → keep the saved city.
+- [x] The saved city is kept and used again back home, also when it's another city with the same time zone and summer-time rule.
+- [x] The World tab says which city is sent while the toggle is on. It then shows the user's own saved city, not the watch's travel one, so pressing *Save home city* abroad doesn't replace it; the watch still gets the city for the phone's zone.
+- [x] Tests: travel and return, same-zone cities, unknown zone, toggle off, summer time start/end, both-clocks windows, which job a call does.
 - Known limit: 15 zones have a different base offset in the watch's table than in the JDK list (e.g. Casablanca, Vancouver, Edmonton). Home time is still right (it's the phone's), but world time could be an hour off there.
 - The city only goes along with the time, so after moving between zones with the same clock (e.g. London to Accra in winter) it can take until the next 00:30/12:30 call.
 - Checked on an emulator with made-up data: switch, city line and planned windows follow a changed zone. The World tab needs a connection, so it wasn't seen.
