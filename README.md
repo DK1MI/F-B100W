@@ -21,7 +21,7 @@ This is my own continuation of [TRRRST Watch](https://github.com/taxmeifyoucan/t
 - **Home-screen widget:** your 7-day daily average, the goal ring and your current streak.
 - **Step history backup:** export and import as a CSV file you keep yourself.
 - **Automatic time zone** (optional): when you travel, the watch's home city follows the phone's time zone, and automatic sync keeps working.
-- **Watch settings:** alarms (one-time, snooze, hourly chime), home and world time cities, summer time, 12/24-hour display, key sounds, power saving, backlight, date order, connection time, step goal, height and weight, countdown timer.
+- **Watch settings:** alarms (one-time, snooze, hourly chime), home and world time cities, summer time, 12/24-hour display, key sounds, power saving, backlight, connection time, step goal, height and weight, countdown timer.
 - **Find phone:** the watch can make the phone ring while they're connected.
 - **Clear messages:** plain English when something fails, with what to do next, plus "Last synced" and a sync history.
 
